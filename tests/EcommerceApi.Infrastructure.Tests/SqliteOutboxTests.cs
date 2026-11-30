@@ -7,6 +7,7 @@ using EcommerceApi.Domain.Orders;
 using EcommerceApi.Infrastructure.Outbox;
 using EcommerceApi.Infrastructure.Persistence;
 using EcommerceApi.Infrastructure.Processing;
+using LL.Observabilidad;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -140,6 +141,7 @@ public sealed class SqliteOutboxTests : IAsyncLifetime
             store,
             new RecordingPublisher(),
             TimeProvider.System,
+            new RegistroDeEventos(NullLogger<RegistroDeEventos>.Instance),
             NullLogger<OutboxPublisher>.Instance);
 
         var published = await publisher.PublishPendingAsync();
@@ -159,6 +161,7 @@ public sealed class SqliteOutboxTests : IAsyncLifetime
             store,
             new FailingPublisher(),
             TimeProvider.System,
+            new RegistroDeEventos(NullLogger<RegistroDeEventos>.Instance),
             NullLogger<OutboxPublisher>.Instance);
 
         for (var attempt = 1; attempt <= OutboxPublisher.MaxAttempts; attempt++)
@@ -187,6 +190,7 @@ public sealed class SqliteOutboxTests : IAsyncLifetime
             provider.GetRequiredService<IOutboxStore>(),
             provider.GetRequiredService<IEventPublisher>(),
             TimeProvider.System,
+            new RegistroDeEventos(NullLogger<RegistroDeEventos>.Instance),
             NullLogger<OutboxPublisher>.Instance));
 
         await using var provider = services.BuildServiceProvider(

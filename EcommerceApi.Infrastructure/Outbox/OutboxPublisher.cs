@@ -1,5 +1,6 @@
 using EcommerceApi.Application.Abstractions;
 using EcommerceApi.Application.Outbox;
+using LL.Observabilidad;
 using Microsoft.Extensions.Logging;
 
 namespace EcommerceApi.Infrastructure.Outbox;
@@ -7,7 +8,10 @@ namespace EcommerceApi.Infrastructure.Outbox;
 /// <summary>
 /// Publishes pending outbox rows and records the delivery outcome. It is separated
 /// from the hosted service so the retry and dead-letter behaviour can be tested
-/// without a timer.
+/// without a timer. Published and failed transitions are written by
+/// <see cref="RegistroDeEventos"/>; a dead-letter is elevated to <c>Error</c> with
+/// the API logger, without the exception object, so it can raise an alert. Neither
+/// line receives the payload.
 /// </summary>
 public sealed class OutboxPublisher
 {
@@ -17,17 +21,20 @@ public sealed class OutboxPublisher
     private readonly IOutboxStore _store;
     private readonly IEventPublisher _publisher;
     private readonly TimeProvider _clock;
+    private readonly RegistroDeEventos _registro;
     private readonly ILogger<OutboxPublisher> _logger;
 
     public OutboxPublisher(
         IOutboxStore store,
         IEventPublisher publisher,
         TimeProvider clock,
+        RegistroDeEventos registro,
         ILogger<OutboxPublisher> logger)
     {
         _store = store;
         _publisher = publisher;
         _clock = clock;
+        _registro = registro;
         _logger = logger;
     }
 
@@ -38,6 +45,8 @@ public sealed class OutboxPublisher
 
         foreach (var message in pending)
         {
+            using var alcance = _registro.Alcance(message.MessageId);
+
             try
             {
                 await _publisher.PublishAsync(
@@ -53,6 +62,7 @@ public sealed class OutboxPublisher
                     _clock.GetUtcNow().UtcDateTime,
                     cancellationToken);
 
+                _registro.Publicado(message.MessageId, message.Type);
                 published++;
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -60,12 +70,16 @@ public sealed class OutboxPublisher
                 var attempts = message.Attempts + 1;
                 var deadLetter = attempts >= MaxAttempts;
 
-                _logger.LogError(
-                    exception,
-                    "Outbox message {MessageId} failed on attempt {Attempts}. Dead-lettered: {DeadLettered}.",
-                    message.MessageId,
-                    attempts,
-                    deadLetter);
+                _registro.Fallido(message.MessageId, exception, message.Type);
+                if (deadLetter)
+                {
+                    _logger.LogError(
+                        "Evento {Evento} apartado en muerto: {Tipo} (intento {Intento}); {Error}.",
+                        message.MessageId,
+                        message.Type,
+                        attempts,
+                        exception.GetType().Name);
+                }
 
                 await _store.MarkFailedAsync(
                     message.Id,

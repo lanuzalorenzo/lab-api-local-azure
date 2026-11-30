@@ -8,6 +8,7 @@ using EcommerceApi.Infrastructure.Outbox;
 using EcommerceApi.Infrastructure.Persistence;
 using EcommerceApi.Infrastructure.Processing;
 using LL.Hosting;
+using LL.Observabilidad;
 using LL.Security;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,6 +20,12 @@ builder.Logging.Configure(options =>
 {
     options.ActivityTrackingOptions = ActivityTrackingOptions.TraceId | ActivityTrackingOptions.SpanId;
 });
+
+// La instrumentación entra por el paquete compartido: fuente y medidor estables,
+// un alcance por identificador y las transiciones del outbox sin la carga. La
+// fuente lleva el nombre de la API para no mezclarse con la del consumidor de
+// eventos en un collector común.
+builder.Services.AddObservabilidad(opciones => opciones.NombreDeLaFuente = "EcommerceApi");
 
 var azureAdOptions = builder.Configuration
     .GetSection(AzureAdOptions.SectionName)

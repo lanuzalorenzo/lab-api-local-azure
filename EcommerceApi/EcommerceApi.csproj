@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <PackageReference Include="LL.Hosting" />
+    <PackageReference Include="LL.Observabilidad" />
     <PackageReference Include="LL.Security" />
     <PackageReference Include="Microsoft.ApplicationInsights.AspNetCore" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
