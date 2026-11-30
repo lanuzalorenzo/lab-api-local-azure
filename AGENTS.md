@@ -39,7 +39,7 @@ Los identificadores y el criterio son los de [`shared-dotnet/docs/linea-base.md`
 | Id | Estado | Evidencia |
 |---|---|---|
 | `auth` | Parcial | `AddHardenedJwtBearer` en `Program.cs`; 401 del esquema de prueba en `ProductsEndpointsTests`. La validación real de firma, `iss` y `aud` queda fuera del CI y pide tenant ([`azure-ad-tests.md`](docs/azure-ad-tests.md)). |
-| `permisos` | Pendiente | sin `AddPermissionPolicies` ni `RequirePermission`; scopes y roles granulares sin implementar. El paquete lo trae con `LL.Security` 0.4.0, sin publicar. |
+| `permisos` | Pendiente | sin `AddPermissionPolicies` ni `RequirePermission`; scopes y roles granulares sin implementar. El paquete lo trae desde `LL.Security` 0.4.0, publicado con el tag `security/v0.4.0`; la API fija `0.3.0` y todavía no aplica la política por permiso. |
 | `cors` | Validado | `AddDenyByDefaultCors` y `UseCors("ApiCors")`; `CorsTests` con origen permitido y ajeno en el CI del 2026-11-24 ([run 45411139036](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/45411139036)). |
 | `cabeceras` | Validado | `UseSecurityHeaders`; `SecurityHeadersTests` para la CSP, `ServerHeaderTests` para la opción de Kestrel y la batería del paquete para el resto de cabeceras (`LL.Security.Tests/SecurityHeadersTests`), más la comprobación contra el contenedor ([run 42685834576](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/42685834576), 2026-11-09). |
 | `csp` | Validado | `ContentSecurityPolicy.DenyAll()`; `SecurityHeadersTests` compara la cabecera. |
