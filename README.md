@@ -105,7 +105,7 @@ dotnet run --project EcommerceApi --urls http://localhost:5080
 
 ### Paquetes compartidos
 
-`LL.Security` y `LL.Hosting` se publican desde [`shared-dotnet`](https://github.com/lanuzalorenzo/shared-dotnet) en el feed de GitHub Packages del propietario. El feed vive en [`NuGet.config`](NuGet.config); el usuario es el propietario y la contraseña sale de `GH_PACKAGES_TOKEN`, que debe ser una credencial de solo lectura guardada en el gestor de secretos. No se llama `GITHUB_TOKEN` porque `gh` y Git le dan prioridad y un token sin `repo` deja los push en `403`. El criterio completo, la separación entre identidad y automatización, la rotación y el caso de Dependabot están en [`docs/credenciales.md`](docs/credenciales.md).
+`LL.Security`, `LL.Hosting` y `LL.Observabilidad` se publican desde [`shared-dotnet`](https://github.com/lanuzalorenzo/shared-dotnet) en el feed de GitHub Packages del propietario. El feed vive en [`NuGet.config`](NuGet.config); el usuario es el propietario y la contraseña sale de `GH_PACKAGES_TOKEN`, que debe ser una credencial de solo lectura guardada en el gestor de secretos. No se llama `GITHUB_TOKEN` porque `gh` y Git le dan prioridad y un token sin `repo` deja los push en `403`. El criterio completo, la separación entre identidad y automatización, la rotación y el caso de Dependabot están en [`docs/credenciales.md`](docs/credenciales.md).
 
 ```bash
 # Con la credencial de solo lectura ya exportada por el shell:
@@ -128,7 +128,7 @@ docker build --secret id=github_token,env=GH_PACKAGES_TOKEN -t ecommerce-api -f 
 dotnet test EcommerceApi.sln
 ```
 
-Cuatro suites (dominio y handlers, arquitectura, infraestructura sobre SQLite e integración HTTP): **91 pruebas**. Las de integración usan un esquema de autenticación de test y cada factory crea su propia base temporal. El desglose está en [`docs/capacidades.md`](docs/capacidades.md#1-verificación-en-un-bloque).
+Cuatro suites (dominio y handlers, arquitectura, infraestructura sobre SQLite e integración HTTP): **94 pruebas**. Las de integración usan un esquema de autenticación de test y cada factory crea su propia base temporal. El desglose está en [`docs/capacidades.md`](docs/capacidades.md#1-verificación-en-un-bloque).
 
 ### Hook local de secretos
 

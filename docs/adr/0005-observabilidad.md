@@ -1,8 +1,8 @@
 # ADR-0005 — Observabilidad: logs de plataforma y telemetría de aplicación
 
-> **Estado:** Aceptada · actualizada el 2026-11-01
+> **Estado:** Aceptada · actualizada el 2026-11-30
 > **Ámbito:** host HTTP `EcommerceApi` y Function `OrderProcessor`.
-> **Evidencia:** [`EcommerceApi/Program.cs`](../../EcommerceApi/Program.cs), [`EcommerceApi/appsettings.json`](../../EcommerceApi/appsettings.json), [`infra/main.bicep`](../../infra/main.bicep) y [`tests/EcommerceApi.Tests/ObservabilityTests.cs`](../../tests/EcommerceApi.Tests/ObservabilityTests.cs).
+> **Evidencia:** [`EcommerceApi/Program.cs`](../../EcommerceApi/Program.cs), [`EcommerceApi/appsettings.json`](../../EcommerceApi/appsettings.json), [`infra/main.bicep`](../../infra/main.bicep), [`tests/EcommerceApi.Tests/ObservabilityTests.cs`](../../tests/EcommerceApi.Tests/ObservabilityTests.cs), [`EcommerceApi.Infrastructure/Outbox/OutboxPublisher.cs`](../../EcommerceApi.Infrastructure/Outbox/OutboxPublisher.cs) y [`tests/EcommerceApi.Infrastructure.Tests/OutboxObservabilityTests.cs`](../../tests/EcommerceApi.Infrastructure.Tests/OutboxObservabilityTests.cs).
 > **Relacionada con:** [ADR-0001](0001-monolito-modular-vs-microservicios.md).
 
 Cuando algo falla, la pregunta útil no es qué ha pasado, sino dónde quedó el rastro
@@ -43,8 +43,10 @@ destino garantizado.
    Azure Monitor lanza al arrancar cuando falta, así que la ausencia de
    `APPLICATIONINSIGHTS_CONNECTION_STRING` deja la aplicación sin SDK en lugar de
    romperla.
-3. **Niveles estables:** `Error` para `500`, `Warning` para violación de invariante
-   de dominio, `Information` para el flujo normal.
+3. **Niveles estables:** `Error` para `500`, para el *dead-letter* de un mensaje y
+   para el fallo del despachador; `Warning` para violación de invariante de
+   dominio y para un intento fallido que aún no es *dead-letter*; `Information`
+   para el flujo normal.
 4. **Correlación:** el `traceId` W3C de la respuesta contiene el `TraceId` de la
    operación en Application Insights. La configuración de logging añade `TraceId`
    y `SpanId` a los scopes y el logger de consola imprime scopes; el `RequestId`
@@ -53,6 +55,18 @@ destino garantizado.
 5. **Sin fichero propio ni colector OTLP.** No se añade Serilog ni un *collector*
    externo; la retención la fija el *workspace* de Log Analytics.
 6. **Disparador de revisión:** el primer despliegue real o la primera alerta `5xx`.
+7. **Registro por el paquete.** `LL.Observabilidad` 0.1.1 aporta la fuente y el
+   medidor —con el nombre `EcommerceApi`, para no mezclarse con la del consumidor
+   de eventos— y `RegistroDeEventos`, que escribe identificador, tipo, intento y
+   tipo de error y no tiene parámetro para la carga. Las transiciones «publicado»
+   y «fallido» se escriben por ahí, dentro de un alcance con el identificador del
+   mensaje; el apartado en muerto sube a `Error` con el logger de la API y sin
+   objeto excepción, para que pueda disparar una alerta. La correlación por
+   mensaje es `evento.id`, que va en el alcance y en cada línea: el despachador en
+   segundo plano no abre una traza propia. El `TraceId`/`SpanId` del alcance sigue
+   correlacionando el flujo HTTP, pero no se promete para el outbox. El registro
+   no se copia en la API: la regla de qué se puede escribir vive en el paquete y
+   se prueba una vez.
 
 ## 3. Alternativas descartadas
 
@@ -63,6 +77,7 @@ destino garantizado.
 | OpenTelemetry con colector propio | Proporcionado a un laboratorio sin backend ni presupuesto |
 | Confiar en la auto-instrumentación de App Service | Es implícita, no está declarada en Bicep y no se puede verificar sin desplegar |
 | Registrar el SDK siempre | El exportador lanza si no hay cadena; rompería el arranque local y las pruebas |
+| Registro propio en cada consumidor | Cada aplicación acabaría con su idea de qué es redactar; el paquete lo fija una vez y la carga queda fuera por construcción |
 
 ## 4. Consecuencias
 
@@ -74,11 +89,15 @@ destino garantizado.
   `traceId` W3C, el log de error se registra a nivel `Error` con la excepción y
   las opciones de logging incluyen `TraceId`/`SpanId` y scopes de consola.
 - El arranque local y las pruebas no dependen de Azure.
+- Las transiciones del outbox se prueban con la carga como canario: ni el éxito
+  ni el error la escriben —tampoco por la excepción o los alcances—, y el
+  identificador va en el alcance.
 
 ### Negativas y límites
 
 - Nueva dependencia: `Microsoft.ApplicationInsights.AspNetCore` 3.x, basado en
-  OpenTelemetry.
+  OpenTelemetry, y `LL.Observabilidad` 0.1.1 para el registro; una versión nueva
+  entra por su PR y pasa por el mismo CI.
 - La exportación a Azure no se puede validar sin un recurso real: el código se
   prueba, el destino no.
 - La correlación en Log Analytics no se puede validar sin un recurso real: el

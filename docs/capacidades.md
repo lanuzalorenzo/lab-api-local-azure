@@ -25,15 +25,15 @@ python3 scripts/check-infra-names.py infra
 gitleaks detect --source . --redact --verbose --exit-code 2
 ```
 
-Resultado observado el 2026-10-29, recuentos al 2026-11-12:
+Resultado observado el 2026-10-29, recuentos al 2026-11-30:
 
 | Proyecto de pruebas | Casos | Cobertura de qué |
 |---|---|---|
 | `EcommerceApi.UnitTests` | 45 | Invariantes de dominio y handlers de aplicación |
 | `EcommerceApi.Architecture.Tests` | 7 | Regla de dependencias entre capas |
-| `EcommerceApi.Infrastructure.Tests` | 10 | SQLite, outbox, rollback, consultas y dispatcher |
+| `EcommerceApi.Infrastructure.Tests` | 13 | SQLite, outbox, rollback, consultas, dispatcher y registro |
 | `EcommerceApi.Tests` | 29 | Contrato HTTP, BOLA, CORS, *rate limit*, errores y observabilidad |
-| **Total** | **91** | Sin umbral de cobertura configurado |
+| **Total** | **94** | Sin umbral de cobertura configurado |
 
 Los recuentos cambian con el código: si actualizas la matriz, ejecuta la
 verificación y ajusta la tabla en el mismo lote.
@@ -53,7 +53,7 @@ verificación y ajusta la tabla en el mismo lote.
 | Cabeceras de seguridad y política de contenido restrictiva | `LL.Security` (`UseSecurityHeaders` con `ContentSecurityPolicy.DenyAll`) | `SecurityHeadersTests` | Validado (CI) |
 | Rate limit global de 120 req/min por IP | `LL.Security` (`AddRemoteIpRateLimiting`; [ADR-0007](adr/0007-rate-limiting.md)) | `ExceedingGlobalLimit_ReturnsTooManyRequests`; carga con k6 en el portfolio | Parcial (local, sin SLO) |
 | Salud anónima en `/health` | `LL.Hosting` (`MapApiHealthChecks`) | `Health_IsAnonymous_ReturnsHealthy` | Validado (CI) |
-| Controles compartidos con versión fijada: `LL.Hosting` `0.1.0` y `LL.Security` `0.3.0` | [`Directory.Packages.props`](../Directory.Packages.props), [`NuGet.config`](../NuGet.config) | `dotnet restore` desde GitHub Packages en CI | Validado (CI) |
+| Controles compartidos con versión fijada: `LL.Hosting` `0.1.0`, `LL.Observabilidad` `0.1.1` y `LL.Security` `0.3.0` | [`Directory.Packages.props`](../Directory.Packages.props), [`NuGet.config`](../NuGet.config) | `dotnet restore` desde GitHub Packages en CI | Validado (CI) |
 | Credencial de solo lectura para el feed privado `LL.*` | Gestor de secretos local y secreto `LL_PACKAGES_TOKEN` de Dependabot | [`credenciales.md`](credenciales.md); PR #55 generada por Dependabot y fusionada por el flujo automático con los checks en verde | Validado (2026-11-09) |
 | Límite de cuerpo de 16 KB en `POST /api/products` | `[RequestSizeLimit]`; `BadHttpRequestExceptionHandler` conserva el estado | Prueba local con 16 384 y 17 408 bytes contra Kestrel; [evidencia](https://github.com/lanuzalorenzo/portfolio-ciberseguridad-lorenzo/blob/main/laboratorio-final/evidencias/2026-11-12-11-api-body-limit/README.md) | Parcial (local: `POST /api/products` medido; `POST /api/orders` sin medir) |
 
@@ -121,6 +121,7 @@ importante y está en el threat model como `Parcial` en *Information Disclosure*
 | OIDC de GitHub Actions a Azure | [infra/README.md](../infra/README.md) | — | Diseño |
 | Captura persistente de logs | `Microsoft.Web/sites/config` (`logs`) + diagnóstico a Log Analytics | `bicep build` (incluye linter); ver [ADR-0005](adr/0005-observabilidad.md) | Diseño (validación estática) |
 | Telemetría de aplicación | `AddApplicationInsightsTelemetry()` condicionado a la cadena | `ObservabilityTests` | Parcial (código, sin despliegue) |
+| Registro de eventos sin la carga | `LL.Observabilidad` (`RegistroDeEventos`) e `ILogger<OutboxPublisher>` para el *dead-letter*; [ADR-0005](adr/0005-observabilidad.md) | `OutboxObservabilityTests` (3 casos: publicado, fallido y muerto) | Parcial (local) |
 
 ## 3. Lo que este repositorio no demuestra
 
@@ -148,7 +149,7 @@ Lista deliberada. Sirve para no arrastrar afirmaciones que el código no sostien
 | «Implementé microservicios con Service Bus» | «Implementé un monolito modular con outbox transaccional sobre SQLite, reintentos y *dead-letter*, y un consumidor idempotente; el adaptador de Service Bus está escrito y no desplegado» |
 | «Arquitectura en Azure» | «Desplegué la red de la plantilla Bicep y ejecuté la API en Container Apps; la capa privada —Key Vault, Private Endpoints, App Service— sigue en Diseño» |
 | «Clean Architecture» | «Arquitectura por capas con inversión de dependencias, verificada con pruebas que fallan si se rompe la dirección» |
-| «Alta cobertura de tests» | «91 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP; sin umbral de cobertura» |
+| «Alta cobertura de tests» | «94 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP; sin umbral de cobertura» |
 | «API segura» | «Validación JWT con `JwtBearer`, autorización por propietario con `404` anti-enumeración, CORS denegado por defecto y *rate limiting* de laboratorio» |
 
 La forma general: **verbo + artefacto + límite**. Si falta el límite, la frase

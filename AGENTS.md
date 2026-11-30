@@ -25,7 +25,7 @@ Este repositorio estrena lo que después se aplica en otro sitio: una versión n
 
 - Security by Design y OWASP API Security Top 10.
 - No elimines ni debilites la validación criptográfica JWT/JWKS: la aplica `LL.Security` (`AddHardenedJwtBearer`) y `Program.cs` solo aporta emisor y audiencia.
-- Los controles de plataforma se consumen por la versión publicada de `LL.Security` y `LL.Hosting`, fijada en `Directory.Packages.props`. Una versión nueva entra por su PR y su CI; no se copia el código de otro consumidor.
+- Los controles de plataforma se consumen por la versión publicada de `LL.Security`, `LL.Hosting` y `LL.Observabilidad`, fijada en `Directory.Packages.props`. Una versión nueva entra por su PR y su CI; no se copia el código de otro consumidor.
 - CORS con denegación por defecto y orígenes explícitos.
 - Cabeceras de seguridad y política de contenido restrictiva desde `LL.Security`: la API devuelve JSON y no carga ni incrusta nada. Servir HTML o un recurso externo exige cambiar la política, no copiar el middleware.
 - Dockerfile con usuario no privilegiado (`USER $APP_UID`).
