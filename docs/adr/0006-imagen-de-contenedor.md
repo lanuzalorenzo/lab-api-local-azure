@@ -103,7 +103,7 @@ Datos medidos el 2026-11-03 en el host de trabajo:
   cambia. Se acepta porque el escaneo es bloqueante y la alternativa es publicar
   CVE corregidos.
 - Desde el 2026-11-06 la construcción exige un `GH_PACKAGES_TOKEN` con `read:packages`,
-  porque `LL.Security` y `LL.Hosting` vienen de GitHub Packages. Sin el secreto de
+  porque `LL.Security`, `LL.Hosting` y `LL.Observabilidad` vienen de GitHub Packages. Sin el secreto de
   BuildKit, el `restore` falla; es el precio de no duplicar los controles.
 
 **Comprobado en ejecución:** el 2026-11-03, con Docker 29.1.3 y Compose 2.40.3,

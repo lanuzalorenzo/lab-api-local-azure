@@ -40,7 +40,10 @@ public sealed class OutboxDispatcher : BackgroundService
             }
             catch (Exception exception)
             {
-                _logger.LogError(exception, "The outbox dispatcher failed to process a batch.");
+                _logger.LogError(
+                    "The outbox dispatcher failed to process a batch: {Error}. " +
+                    "The exception object is not logged because it may carry the payload.",
+                    exception.GetType().Name);
             }
         }
     }
