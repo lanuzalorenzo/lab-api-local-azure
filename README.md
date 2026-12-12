@@ -210,6 +210,7 @@ La política de dependencias, los plazos por severidad y el estado del primer lo
 | Documento | Qué aporta |
 |---|---|
 | [Referencia de la API](docs/api.md) | Endpoints, contratos, errores, límites y pruebas manuales. Parcial (contrato HTTP validado; SSE y MCP con pruebas locales) |
+| [MCP frente a API](docs/mcp-vs-api.md) | Qué aporta MCP, qué sigue siendo API HTTP y por qué el servidor MCP no sustituye a la API. Parcial (servidor MCP y SSE con pruebas locales; operación en Azure Container Apps y cliente MAUI en diseño) |
 | [Capacidades y evidencia](docs/capacidades.md) | Qué puede afirmarse, con qué prueba y qué queda fuera. Parcial |
 | [Persistencia y consultas](docs/persistence.md) | Esquema, paginación por cursor y planes de consulta. Validado |
 | [Entra ID](docs/entra-id.md) | Registro, configuración, scopes y errores comunes. Validado |
