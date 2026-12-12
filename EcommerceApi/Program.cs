@@ -4,9 +4,11 @@ using EcommerceApi.Application.Orders;
 using EcommerceApi.Application.Products;
 using EcommerceApi.Configuration;
 using EcommerceApi.ErrorHandling;
+using EcommerceApi.Events;
 using EcommerceApi.Infrastructure.Outbox;
 using EcommerceApi.Infrastructure.Persistence;
 using EcommerceApi.Infrastructure.Processing;
+using EcommerceApi.Mcp;
 using LL.Hosting;
 using LL.Observabilidad;
 using LL.Security;
@@ -90,6 +92,9 @@ builder.Services.AddScoped<IGetProductsHandler, GetProductsHandler>();
 builder.Services.AddScoped<IGetProductByIdHandler, GetProductByIdHandler>();
 builder.Services.AddScoped<ICreateProductHandler, CreateProductHandler>();
 
+builder.Services.Configure<OrderEventsOptions>(
+    builder.Configuration.GetSection(OrderEventsOptions.SectionName));
+
 builder.Services.AddScoped<ICreateOrderHandler, CreateOrderHandler>();
 builder.Services.AddScoped<IGetOrdersHandler, GetOrdersHandler>();
 builder.Services.AddScoped<IGetOrderByIdHandler, GetOrderByIdHandler>();
@@ -105,6 +110,12 @@ builder.Services.AddHardenedJwtBearer(options =>
     options.Audience = azureAdOptions.Audience;
 });
 builder.Services.AddAuthorization();
+
+// MCP exposes only the read tools in CatalogTools. Stateless mode keeps each
+// HTTP request self-contained, which is what the container deployment needs.
+builder.Services.AddMcpServer()
+    .WithHttpTransport(options => options.Stateless = true)
+    .WithTools<CatalogTools>();
 
 var app = builder.Build();
 
@@ -137,6 +148,7 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.MapApiHealthChecks();
+app.MapMcp("/mcp").RequireAuthorization();
 
 await app.Services.GetRequiredService<SqliteSchemaInitializer>().InitializeAsync();
 
