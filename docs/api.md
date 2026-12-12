@@ -1,6 +1,6 @@
 # Referencia de la API
 
-> **Estado:** Parcial (2026-11-12): contrato HTTP verificado el 2026-10-29 contra `main`; el `413` del límite de 16 KB se validó el 2026-11-12 y los límites de rate limit se revisaron el 2026-11-05. Evidencia: [`OrdersEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/OrdersEndpointsTests.cs) y [`ErrorContractTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/ErrorContractTests.cs).
+> **Estado:** Parcial (2026-12-12): contrato HTTP verificado el 2026-10-29 contra `main`; el `413` del límite de 16 KB se validó el 2026-11-12, los límites de rate limit se revisaron el 2026-11-05 y el flujo SSE y las tools MCP tienen pruebas de integración locales. Evidencia: [`OrdersEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/OrdersEndpointsTests.cs), [`OrderEventsEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/OrderEventsEndpointsTests.cs), [`McpToolsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/McpToolsTests.cs) y [`ErrorContractTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/ErrorContractTests.cs).
 > **Ámbito:** contrato HTTP de `EcommerceApi` (endpoints, autenticación, cuerpos, errores y límites).
 > **Evidencia:** `EcommerceApi/Controllers`, `EcommerceApi/Models`, `EcommerceApi.Application` y `tests/EcommerceApi.Tests`.
 > **Relacionada con:** [Persistencia y paginación](persistence.md), [Entra ID](entra-id.md), [ADR-0005](adr/0005-observabilidad.md) y [ADR-0007](adr/0007-rate-limiting.md).
@@ -30,7 +30,7 @@ el contrato vigente.
 | Fechas | ISO 8601 en UTC, por ejemplo `2026-10-29T09:15:00Z` |
 | Importes | Decimal con dos posiciones; internamente se guardan en céntimos enteros |
 | Versionado de ruta | No existe; el contrato se mantiene estable mientras no se anuncie lo contrario |
-| Autenticación | `Authorization: Bearer <access token>` en todo `/api/*` |
+| Autenticación | `Authorization: Bearer <access token>` en todo `/api/*` y en `/mcp` |
 | Endpoint anónimo | Solo `GET /health` |
 
 ## 2. Autenticación y autorización
@@ -80,10 +80,25 @@ implementa.
 | `GET` | `/api/orders` | — | `200` `OrderPage` | `400`, `401` |
 | `GET` | `/api/orders/{id}` | — | `200` `OrderSummary` | `401`, `404` |
 | `POST` | `/api/orders` | `CreateOrderRequest` | `201` + `Location` | `400`, `401`, `413` |
+| `GET` | `/api/pedidos/{id}/eventos` | — | `200` `text/event-stream` | `401`, `404` |
+| `POST` | `/mcp` | JSON-RPC de MCP | `200` JSON-RPC | `401` |
 | `GET` | `/health` | — | `200` texto `Healthy` | — |
 
 `{id}` es un entero positivo. El `201` incluye `Location` con la ruta del recurso
 creado (`CreatedAtAction`).
+
+El endpoint SSE reutiliza la comprobación de propiedad de `GET /api/orders/{id}`:
+un pedido de otro usuario responde `404` y no abre el flujo. Emite un evento
+`pedido` con el snapshot, un evento `estado` y un `heartbeat` periódico hasta que
+el cliente cierra la conexión; el detalle operativo está en
+[`operacion-sse-mcp.md`](operacion-sse-mcp.md).
+
+`/mcp` expone dos tools de solo lectura, `listar_productos` y
+`consultar_pedido`, con autenticación obligatoria. No publica tools de escritura.
+El transporte está en modo stateless; las restricciones de despliegue y consumo
+están en [`operacion-sse-mcp.md`](operacion-sse-mcp.md). En ese modo no hay flujo
+GET servidor → cliente: `GET /mcp` responde `405` aunque la petición lleve token
+(prueba `Mcp_GetWithToken_IsNotMappedInStatelessMode`).
 
 El `429` es global: cualquier ruta puede devolverlo al superar 120 peticiones por
 minuto e IP, incluido `/health`, que también consume cuota ([ADR-0007](adr/0007-rate-limiting.md)).

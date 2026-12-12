@@ -26,7 +26,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 ["AzureAd:Authority"] = "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0",
                 ["Cors:AllowedOrigins:0"] = "https://frontend.test",
                 ["Storage:ConnectionString"] = $"Data Source={_databasePath};Pooling=False",
-                ["Publisher:Mode"] = "Log"
+                ["Publisher:Mode"] = "Log",
+                ["OrderEvents:HeartbeatInterval"] = "00:00:02"
             });
         });
 
