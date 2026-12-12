@@ -22,6 +22,7 @@ Cada ADR contiene: contexto, decisión, alternativas descartadas, consecuencias 
 | [0010](0010-plataforma-dotnet-y-ciclo-de-vida.md) | Plataforma .NET: versión vigente, fin de soporte y protocolo de migración | Aceptada |
 | [0011](0011-nombres-de-recurso-caf.md) | Nombres de recurso por función CAF: tipo, carga, entorno y región en un solo sitio | Aceptada |
 | [0012](0012-despliegue-por-capas-de-coste.md) | Despliegue por capas de coste: la red siempre, lo demás tras un parámetro | Aceptada |
+| [0013](0013-sse-y-mcp-de-solo-lectura.md) | SSE nativo y MCP de solo lectura para pedidos | Aceptada |
 
 ## Patrones en el código
 

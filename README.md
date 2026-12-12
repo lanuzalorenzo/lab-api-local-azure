@@ -209,7 +209,7 @@ La política de dependencias, los plazos por severidad y el estado del primer lo
 
 | Documento | Qué aporta |
 |---|---|
-| [Referencia de la API](docs/api.md) | Endpoints, contratos, errores, límites y pruebas manuales. Validado |
+| [Referencia de la API](docs/api.md) | Endpoints, contratos, errores, límites y pruebas manuales. Parcial (contrato HTTP validado; SSE y MCP con pruebas locales) |
 | [Capacidades y evidencia](docs/capacidades.md) | Qué puede afirmarse, con qué prueba y qué queda fuera. Parcial |
 | [Persistencia y consultas](docs/persistence.md) | Esquema, paginación por cursor y planes de consulta. Validado |
 | [Entra ID](docs/entra-id.md) | Registro, configuración, scopes y errores comunes. Validado |
@@ -229,6 +229,7 @@ La política de dependencias, los plazos por severidad y el estado del primer lo
 | [App Service](docs/app-service.md) | Plataforma de ejecución, Bicep frente al pipeline, red, identidad y coste. Diseño |
 | [Azure Functions](docs/functions.md) | Cómputo asíncrono, idempotencia y hosting. Parcial (local, sin despliegue) |
 | [Integración de IA](docs/ai-integration.md) | Gateway, controles de seguridad y evaluación. Diseño |
+| [Operación de SSE y MCP](docs/operacion-sse-mcp.md) | Timeout de 240 s en ACA, MCP stateless, reconexión y `SseParser` en MAUI. Diseño |
 | [Registro de ADR](docs/adr/README.md) | Decisiones, alternativas, patrones y evidencia |
 
 ## Relación con el portfolio

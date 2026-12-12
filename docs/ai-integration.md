@@ -41,7 +41,7 @@ Regla: la aplicación **nunca** habla directamente con el proveedor. Siempre pas
 | Modelo local en desarrollo | Cloud desde el día 1 | Coste cero, datos que no salen, reproducible |
 | Salida estructurada (JSON validado) | Texto libre | Se puede validar, testear y comparar |
 | Gateway propio o APIM | Cliente directo al modelo | Cuotas, trazas y filtros centralizados |
-| Sin herramientas ni acciones | Agente con acceso a datos | Un resumen no necesita ejecutar nada |
+| Sin herramientas ni acciones en el camino de IA | Agente con acceso a datos | Un resumen no necesita ejecutar nada; MCP es otra superficie, de solo lectura y autenticada, no una herramienta del resumen |
 | Identidad gestionada | Claves de API | Sin secretos que rotar |
 
 ## 5. Riesgos y controles
@@ -154,7 +154,7 @@ No se crea un quinto repositorio. La integración es una Function más del workl
 
 ## 13. Limitaciones
 
-- No es un asistente conversacional ni un agente con herramientas.
+- No es un asistente conversacional ni un agente con herramientas. El servidor MCP de la API es una superficie aparte, de solo lectura y con la misma autorización; no forma parte del camino de este resumen.
 - No se evalúa calidad lingüística, solo corrección, seguridad y coste.
 - El modelo local no representa el comportamiento exacto de un modelo cloud.
 - Nada de este documento está implementado ni medido.
