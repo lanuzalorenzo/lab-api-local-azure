@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "workload": {
+      "value": "ecomlab"
+    },
+    "environmentName": {
+      "value": "dev"
+    },
+    "location": {
+      "value": "westeurope"
+    },
+    "tenantId": {
+      "value": "YOUR_TENANT_ID"
+    },
+    "apiAudience": {
+      "value": "api://YOUR_API_CLIENT_ID"
+    },
+    "apiBackendHost": {
+      "value": "YOUR_API_HOST.example.invalid"
+    },
+    "publisherEmail": {
+      "value": "YOUR_EMAIL@example.invalid"
+    },
+    "publisherName": {
+      "value": "EcommerceApi lab"
+    }
+  }
+}

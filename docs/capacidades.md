@@ -21,6 +21,9 @@ dotnet build EcommerceApi.sln -c Release --no-restore
 dotnet test EcommerceApi.sln -c Release --no-build --no-restore
 dotnet format EcommerceApi.sln --verify-no-changes --no-restore
 bicep build infra/main.bicep --outfile /tmp/main.json
+bicep build infra/apim.bicep --outfile /tmp/apim.json
+bicep build infra/aks.bicep --outfile /tmp/aks.json
+bicep build infra/sentinel.bicep --outfile /tmp/sentinel.json
 python3 scripts/check-infra-names.py infra
 gitleaks detect --source . --redact --verbose --exit-code 2
 ```
@@ -117,6 +120,11 @@ importante y está en el threat model como `Parcial` en *Information Disclosure*
 | SBOM atestado y ligado al digest | `.github/workflows/container-publish.yml`, job `sign` | `cosign attest --type cyclonedx` y `cosign verify-attestation` | Validado (CI, 2026-11-12) |
 | Imagen multi-stage con usuario no privilegiado | `Dockerfile` (`USER $APP_UID`) | Job `container-security` | Validado (CI) |
 | IaC Bicep con VNet, NSG, Key Vault, Private Endpoints y diagnóstico | `infra/main.bicep` | `bicep build` + Trivy config + `scripts/check-infra-names.py` en el [run 45468481809](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/45468481809) | Diseño (validación estática) |
+| API Management opt-in (JWT, límite de peticiones y colección de Defender) | `infra/apim.bicep` y [runbook](runbooks/apim.md) | Job de IaC compila y escanea las cuatro plantillas con Trivy; `bicep lint` + `check-infra-names.py` + PSRule + Trivy config local sin `.trivyignore`, 2026-12-14; sin desplegar | Runbook preparado (validación estática) |
+| AKS y ACR opt-in | `infra/aks.bicep` y [runbook](runbooks/aks-acr.md) | Job de IaC compila y escanea las cuatro plantillas con Trivy; `bicep lint` + `check-infra-names.py` + Trivy config local, 2026-12-14; sin desplegar | Runbook preparado (validación estática) |
+| Sentinel opt-in (workspace, ingesta y reglas KQL) | `infra/sentinel.bicep` y [runbook](runbooks/sentinel.md) | Job de IaC compila y escanea las cuatro plantillas con Trivy; `bicep lint` + `check-infra-names.py` + Trivy config local, 2026-12-14; sin desplegar ni inscribir Sentinel | Runbook preparado (validación estática) |
+| Defender for APIs y Defender for Containers sobre las capas opt-in | [Runbook de APIs](runbooks/defender-for-apis.md) y [runbook de contenedores](runbooks/defender-for-containers.md) | Validación documental: enlaces y comandos revisados; la plantilla de APIM declara la colección de APIs y la de AKS/ACR no activa el plan; sin desplegar | Runbook preparado (validación documental) |
+| Tokens reales de Entra ID para el módulo 11 | [Runbook de tokens](runbooks/tokens-entra-id.md) | Validación documental del registro de aplicación, permisos, obtención de tokens, BOLA y limpieza; sin tenant ni credenciales ejecutadas | Runbook preparado (validación documental) |
 | Despliegue en Azure | — | — | Pendiente |
 | OIDC de GitHub Actions a Azure | [infra/README.md](../infra/README.md) | — | Diseño |
 | Captura persistente de logs | `Microsoft.Web/sites/config` (`logs`) + diagnóstico a Log Analytics | `bicep build` (incluye linter); ver [ADR-0005](adr/0005-observabilidad.md) | Diseño (validación estática) |
@@ -136,7 +144,7 @@ Lista deliberada. Sirve para no arrastrar afirmaciones que el código no sostien
 | Feature Flags | No existe infraestructura de *feature flags* en el código |
 | Event Hubs | El único servicio de mensajería previsto es Service Bus |
 | PKCE implementado | El flujo lo ejecuta el cliente; aquí solo se documenta y se valida el token resultante |
-| Azure desplegado | La capa sin coste (VNet, NSG y subredes) se desplegó el 2026-11-26 y se retiró el 2026-11-28; la capa de servicios se compila y se escanea, pero no se ha aplicado |
+| Azure desplegado | La capa sin coste (VNet, NSG y subredes) se desplegó el 2026-11-26 y se retiró el 2026-11-28; la capa de servicios se compila y escanea en CI y las plantillas opt-in de APIM, AKS/ACR y Sentinel se compilan, escanean y validan localmente, pero no se han aplicado |
 | OIDC de CI a Azure activo | Hay un workflow de CI, no de despliegue |
 | Alta disponibilidad, SLA o tráfico elevado | SQLite, una instancia y solo una prueba puntual de carga, no tráfico elevado |
 | Cobertura de pruebas medida | `coverlet` está disponible, pero no hay umbral ni informe en CI |

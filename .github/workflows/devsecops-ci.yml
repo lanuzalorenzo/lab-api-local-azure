@@ -189,8 +189,12 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/bicep" --version
 
-      - name: Compilar plantilla Bicep
-        run: bicep build infra/main.bicep --outfile infra/main.json
+      - name: Compilar plantillas Bicep
+        run: |
+          bicep build infra/main.bicep --outfile infra/main.json
+          bicep build infra/apim.bicep --outfile infra/apim.json
+          bicep build infra/aks.bicep --outfile infra/aks.json
+          bicep build infra/sentinel.bicep --outfile infra/sentinel.json
 
       - name: Escanear infraestructura con la acción compartida
         # Acción compartida de core, fijada a v1.7.

@@ -12,7 +12,7 @@ Elegir capa es como elegir entre la cocina de casa y la de un restaurante: la pr
 
 ## 2. Mapa por capa
 
-Los precios son minoristas, sin IVA, consultados el 2026-11-26; los que llevan «medido» salen de la tabla de costes del laboratorio y los demás quedan como «por medir» hasta que se consulten.
+Los precios son minoristas, sin IVA; salvo las filas que indiquen otra fecha, se consultaron el 2026-11-26. Los que llevan «medido» salen de la tabla de costes del laboratorio y los demás quedan como «por medir» hasta que se consulten. Las filas de API Management, contenedores y Sentinel se midieron el 2026-12-14.
 
 | Capa | Función | Opción gratuita (la que se usa) | Opción de pago (la de producción) | Coste de referencia | Qué añade |
 |---|---|---|---|---|---|
@@ -23,11 +23,11 @@ Los precios son minoristas, sin IVA, consultados el 2026-11-26; los que llevan �
 | Red privada | Sacar la API de Internet | VNet, NSG y subredes | Private Endpoints y zonas DNS privadas | 0,01 USD/h por endpoint y 0,50 USD/zona/mes (medido) | Entrada privada, resolución interna y SCM fuera de Internet |
 | Observabilidad | Ver qué pasa | Activity Log, métricas de plataforma y alertas de Activity Log | Log Analytics y Application Insights | 2,99 USD/GB de ingesta (medido) | KQL, trazas correlacionadas, retención y alertas finas |
 | Mensajería | Entregar eventos | Emulador local de Service Bus; Event Grid Basic con 100.000 operaciones/mes | Service Bus Standard | Por medir | Colas, sesiones, *dead-letter*, duplicados y entrega garantizada |
-| SIEM | Detectar y responder | Nada equivalente en la capa gratuita | Microsoft Sentinel sobre Log Analytics | Por medir | Reglas, incidentes, *playbooks* y retención de 90 días |
-| Postura y cargas | Evaluar configuración y amenazas | Defender for Cloud, CSPM básico | Defender for Servers, Storage, APIs y Containers | 4,91 USD/servidor/mes P1 y 14,60 P2 (medido) | Detección de amenazas, JIT, malware y cobertura de contenedores |
+| SIEM | Detectar y responder | Nada equivalente en la capa gratuita | Microsoft Sentinel sobre Log Analytics | 5,59 USD/GB de análisis Sentinel + 2,99 USD/GB de ingesta (medido 2026-12-14); retención extra 0,13 USD/GB/mes | Reglas, incidentes, *playbooks* y retención de 90 días |
+| Postura y cargas | Evaluar configuración y amenazas | Defender for Cloud, CSPM básico | Defender for Servers, Storage, APIs y Containers | Servers: 4,91 USD/servidor/mes P1 y 14,60 P2 (medido); APIs y Containers: precio de sus planes en sus runbooks | Detección de amenazas, JIT, malware y cobertura de contenedores |
 | Identidad | Autenticar y autorizar | Entra ID Free: registro de aplicación, *security defaults* y registros de inicio de 7 días | Entra ID P1 y P2 | 6,10 €/usuario/mes P1 y 8,70 P2 (medido) | Acceso condicional, PIM, Identity Protection y riesgo de inicio de sesión |
-| Puerta de APIs | Cuotas, validación y políticas | Ninguna equivalente | API Management | Por medir | Cuotas, JWT, transformación, versionado y Defender for APIs |
-| Contenedores | Orquestar y aislar | Container Apps | AKS con ACR | AKS sin coste de plano de control; nodos y ACR aparte | Kubernetes, *admission control*, *network policies* y Defender for Containers |
+| Puerta de APIs | Cuotas, validación y políticas | Ninguna equivalente | API Management | 48,03 USD/mes Developer (0,0658 USD/h, medido 2026-12-14); Defender for APIs aparte | Cuotas, JWT, transformación, versionado y Defender for APIs |
+| Contenedores | Orquestar y aislar | Container Apps | AKS con ACR | AKS tier Free sin coste de plano de control; ACR Basic 0,1666 USD/día y nodo `Standard_B2s` 0,048 USD/h (medido 2026-12-14); disco, salida, balanceador e IP aparte | Kubernetes, *admission control*, *network policies* y Defender for Containers |
 | Entrada y WAF | Proteger el borde | Ninguna equivalente | Front Door con WAF | Por medir | WAF, CDN, origen privado y afinidad |
 | Dominio y DNS | Nombre propio | Dominio de plataforma (`azurewebsites.net`, FQDN de Container Apps) | Azure DNS y certificado gestionado | 0,50 USD/zona/mes (medido) | Dominio propio, registros y TLS administrado |
 | Administración | Entrar a una máquina | Cloud Shell y SSH con NSG | Azure Bastion | Por medir | RDP/SSH sin IP pública ni saltos |
@@ -59,7 +59,7 @@ Antes de cambiar el parámetro a `true`:
 3. Ventana de prueba y día de destrucción escritos.
 4. Autorización explícita del propietario de la suscripción.
 
-El coste de encender todo lo que la plantilla declara está medido en 163,76 USD/mes; la ventana de siete días, en 37,69 USD. Lo que no está en la plantilla —Sentinel, APIM, AKS, Front Door, Bastion— se suma aparte y hay que medirlo antes de aprobarlo.
+El coste de encender todo lo que la plantilla principal declara está medido en 163,76 USD/mes; la ventana de siete días, en 37,69 USD. Front Door y Bastion siguen fuera y hay que medirlos antes de aprobarlos. API Management, AKS/ACR y Sentinel tienen plantillas opt-in separadas (`infra/apim.bicep`, `infra/aks.bicep` e `infra/sentinel.bicep`), con coste medido y procedimiento en [`docs/runbooks/`](runbooks/); los planes de Defender for APIs y Defender for Containers se facturan aparte.
 
 ## 4. Qué no se puede validar gratis
 
