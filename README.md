@@ -201,7 +201,7 @@ La política de dependencias, los plazos por severidad y el estado del primer lo
 
 ## Infraestructura como código
 
-`infra/main.bicep` define una arquitectura de referencia con VNet segmentada, NSG con denegación por defecto, Key Vault con RBAC y *purge protection*, Private Endpoints y Private DNS, App Service Linux .NET 10 con HTTPS only y FTPS deshabilitado, identidad gestionada y diagnóstico a Log Analytics. El parámetro `desplegarServiciosDePago` (por defecto `false`) despliega solo la red y deja fuera la capa de servicios. **La capa sin coste se desplegó el 2026-11-26 y se retiró el 2026-11-28** (VNet, NSG y subredes); la capa de servicios sigue sin desplegarse y se valida con `bicep build` y Trivy config en CI. El detalle está en [`infra/README.md`](infra/README.md).
+`infra/main.bicep` define una arquitectura de referencia con VNet segmentada, NSG con denegación por defecto, Key Vault con RBAC y *purge protection*, Private Endpoints y Private DNS, App Service Linux .NET 10 con HTTPS only y FTPS deshabilitado, identidad gestionada y diagnóstico a Log Analytics. El parámetro `desplegarServiciosDePago` (por defecto `false`) despliega solo la red y deja fuera la capa de servicios. **La capa sin coste se desplegó el 2026-11-26 y se retiró el 2026-11-28** (VNet, NSG y subredes); la capa de servicios sigue sin desplegarse y se valida con `bicep build` y Trivy config en CI. Las piezas de la fase 2 viven en plantillas opt-in separadas y con runbook: API Management en `infra/apim.bicep`, AKS/ACR en `infra/aks.bicep` y Sentinel en `infra/sentinel.bicep`; ninguna se importa desde `main.bicep` ni se ha desplegado. El detalle está en [`infra/README.md`](infra/README.md).
 
 ## Documentación
 
@@ -222,6 +222,12 @@ La política de dependencias, los plazos por severidad y el estado del primer lo
 | [Gobernanza del repositorio](docs/repo-governance.md) | PR, checks obligatorios y por qué no hay bypass |
 | [Capas gratuitas y de pago](docs/plataforma-gratis-y-pago.md) | Qué valida la capa gratuita, qué servicio de pago hace cada función y cómo se enciende. Diseño |
 | [Despliegue y vuelta atrás](docs/despliegue-y-rollback.md) | Revisiones de Container Apps, slots de App Service y criterios de rollback. Validado (Container Apps); Runbook preparado (slots) |
+| [Runbook de API Management](docs/runbooks/apim.md) | Puerta de APIs opt-in con APIM Developer, JWT, límite de peticiones, coste medido y limpieza. Runbook preparado (validación estática; sin desplegar) |
+| [Runbook de Defender for APIs](docs/runbooks/defender-for-apis.md) | Onboarding del plan, alertas, coste y limpieza de la detección sobre APIM. Runbook preparado (validación estática; sin desplegar) |
+| [Runbook de AKS y ACR](docs/runbooks/aks-acr.md) | Clúster AKS y registro ACR opt-in, coste de nodos y registro, y limpieza. Runbook preparado (validación estática; sin desplegar) |
+| [Runbook de Defender for Containers](docs/runbooks/defender-for-containers.md) | Plan de detección, componentes sobre AKS/ACR, alertas, coste y retirada. Runbook preparado (validación documental; sin desplegar) |
+| [Runbook de Sentinel](docs/runbooks/sentinel.md) | Workspace, ingesta, reglas KQL, coste y limpieza de la capa SIEM opt-in. Runbook preparado (validación estática; sin desplegar) |
+| [Runbook de tokens de Entra ID](docs/runbooks/tokens-entra-id.md) | App registration, permisos, tokens reales, BOLA y limpieza para el módulo 11. Runbook preparado (validación documental; sin tenant) |
 
 **Diseño**
 
@@ -248,7 +254,7 @@ La política de dependencias, los plazos por severidad y el estado del primer lo
 - SQLite de laboratorio: un solo escritor, sin backups ni alta disponibilidad, y esquema con `CREATE TABLE IF NOT EXISTS`, sin migraciones versionadas.
 - Service Bus y la Function no están desplegados: el publicador por defecto registra el mensaje en lugar de entregarlo a un broker.
 - El outbox es *at-least-once*: la garantía efectiva depende de la idempotencia del consumidor, que sí está probada.
-- Sin microservicios, sin scopes/roles aplicados endpoint a endpoint y sin WAF/API Management desplegado.
+- Sin microservicios, sin scopes/roles aplicados endpoint a endpoint y sin WAF/API Management desplegado (APIM tiene plantilla y runbook opt-in, todavía sin desplegar).
 - Con una prueba puntual de carga, sin caos ni prueba de resistencia; la capa de pago de la plantilla Bicep no se ha desplegado y su validación es estática.
 - La gobernanza de `main` se apoya en PR y siete checks, sin revisor humano; el detalle está en [`docs/repo-governance.md`](docs/repo-governance.md).
 

@@ -19,7 +19,7 @@ Este repositorio estrena lo que después se aplica en otro sitio: una versión n
 - La versión de .NET, las actualizaciones mayores y las dependencias directas y transitivas siguen la [política de plataforma](https://github.com/lanuzalorenzo/core/blob/main/docs/versiones-y-dependencias.md): LTS, mayores de la familia bloqueados y pin de transitivas en el centro.
 - `global.json` fija el SDK en un mínimo —hoy 10.0.115, `rollForward: latestFeature`—: un `10.0.x` igual o posterior compila, otra rama mayor se detiene. El protocolo de cambio de versión está en [ADR-0010](docs/adr/0010-plataforma-dotnet-y-ciclo-de-vida.md).
 - `functions/` contiene el procesador de pedidos; los diseños de plataforma están en `docs/app-service.md`, `docs/functions.md` y `docs/ai-integration.md`. Si un cambio los contradice, actualiza el documento en el mismo lote.
-- `infra/main.bicep` es la infraestructura; sin recursos públicos por defecto y con el parámetro `desplegarServiciosDePago` —por defecto `false`— que despliega solo la red y deja fuera la capa de servicios ([ADR-0012](docs/adr/0012-despliegue-por-capas-de-coste.md)). Los nombres de recurso salen de la función `resourceName` —tipo, carga, entorno y región, con las abreviaturas del CAF—, salvo los que fija la plataforma (`logs` y las zonas DNS privadas); el CI rechaza un nombre escrito a mano con `scripts/check-infra-names.py` ([ADR-0011](docs/adr/0011-nombres-de-recurso-caf.md)).
+- `infra/main.bicep` es la infraestructura; sin recursos públicos por defecto y con el parámetro `desplegarServiciosDePago` —por defecto `false`— que despliega solo la red y deja fuera la capa de servicios ([ADR-0012](docs/adr/0012-despliegue-por-capas-de-coste.md)). API Management, AKS/ACR y Sentinel viven en plantillas opt-in separadas (`infra/apim.bicep`, `infra/aks.bicep` e `infra/sentinel.bicep`), con sus runbooks en `docs/runbooks/`, para no encarecer el despliegue por defecto ([ADR-0014](docs/adr/0014-apim-optin-sku-developer.md)). Los nombres de recurso salen de la función `resourceName` —tipo, carga, entorno y región, con las abreviaturas del CAF—, salvo los que fija la plataforma (`logs`, las zonas DNS privadas y `policy` de las políticas de APIM); el nombre de ACR omite los guiones porque el registro no los admite, sin salir de `resourceName` ([ADR-0011](docs/adr/0011-nombres-de-recurso-caf.md) y [ADR-0015](docs/adr/0015-aks-acr-optin-y-nombre-de-acr.md)). El CI rechaza un nombre escrito a mano con `scripts/check-infra-names.py`.
 
 ## Seguridad
 
@@ -67,15 +67,18 @@ dotnet build EcommerceApi.sln -c Release --no-restore
 dotnet test EcommerceApi.sln -c Release --no-build --no-restore
 dotnet format EcommerceApi.sln --verify-no-changes --no-restore
 bicep build infra/main.bicep --outfile /tmp/main.json
+bicep build infra/apim.bicep --outfile /tmp/apim.json
+bicep build infra/aks.bicep --outfile /tmp/aks.json
+bicep build infra/sentinel.bicep --outfile /tmp/sentinel.json
 python3 scripts/check-infra-names.py infra
 gitleaks detect --source . --redact --verbose --exit-code 2
 ```
 
-Los pasos .NET, el escaneo de secretos, SAST, SCA, el escaneo de imagen y el de IaC se ejecutan con las acciones compartidas de [`core`](https://github.com/lanuzalorenzo/core) desde `.github/workflows/devsecops-ci.yml`; construir la imagen, comprobar el UID y compilar Bicep siguen en ese workflow. El hook local de secretos se instala con `scripts/install-git-hooks.sh` y se comprueba con `--check`; es un aviso temprano, no sustituye al CI. **Definición de cambio listo:** los siete comandos anteriores sin fallos y los siete checks del pipeline en verde, sin bypass. La gobernanza de `main` y los checks obligatorios están en `docs/repo-governance.md`; no presentes un bypass como flujo válido.
+Los pasos .NET, el escaneo de secretos, SAST, SCA, el escaneo de imagen y el de IaC se ejecutan con las acciones compartidas de [`core`](https://github.com/lanuzalorenzo/core) desde `.github/workflows/devsecops-ci.yml`; construir la imagen, comprobar el UID y compilar las cuatro plantillas Bicep siguen en ese workflow. El hook local de secretos se instala con `scripts/install-git-hooks.sh` y se comprueba con `--check`; es un aviso temprano, no sustituye al CI. **Definición de cambio listo:** los diez comandos anteriores sin fallos y los siete checks del pipeline en verde, sin bypass. La gobernanza de `main` y los checks obligatorios están en `docs/repo-governance.md`; no presentes un bypass como flujo válido.
 
 Un cambio que introduzca una regla nueva que el repositorio deba cumplir —un archivo raíz que pueda romper la compilación, un check obligatorio nuevo o un cambio del estado declarado de un control— actualiza este archivo y los documentos que repiten esa regla, en el mismo lote.
 
-La composición del camino de mensajería vive fuera de la suite normal: `scripts/servicebus-emulator.sh up`, `dotnet test tests/EcommerceApi.Emulator.Tests/EcommerceApi.Emulator.Tests.csproj -c Release`, `dotnet format tests/EcommerceApi.Emulator.Tests/EcommerceApi.Emulator.Tests.csproj --verify-no-changes --no-restore` y `scripts/servicebus-emulator.sh down`. El proyecto está fuera de `EcommerceApi.sln`, lo ejecuta el workflow del emulador y no entra en los siete comandos ni en los siete checks obligatorios.
+La composición del camino de mensajería vive fuera de la suite normal: `scripts/servicebus-emulator.sh up`, `dotnet test tests/EcommerceApi.Emulator.Tests/EcommerceApi.Emulator.Tests.csproj -c Release`, `dotnet format tests/EcommerceApi.Emulator.Tests/EcommerceApi.Emulator.Tests.csproj --verify-no-changes --no-restore` y `scripts/servicebus-emulator.sh down`. El proyecto está fuera de `EcommerceApi.sln`, lo ejecuta el workflow del emulador y no entra en los diez comandos ni en los siete checks obligatorios.
 
 ## Commits
 
