@@ -1,9 +1,9 @@
 # ADR-0011 — Nombres de recurso por función CAF
 
-> **Estado:** Aceptada · actualizada el 2026-11-24
-> **Ámbito:** `infra/main.bicep` y `infra/main.parameters.example.json`.
-> **Evidencia:** [`infra/main.bicep`](../../infra/main.bicep) (`resourceName`, `names`, `regionCodes`), [`scripts/check-infra-names.py`](../../scripts/check-infra-names.py) y [`infra/main.parameters.example.json`](../../infra/main.parameters.example.json).
-> **Relacionada con:** [`infra/README.md`](../../infra/README.md).
+> **Estado:** Aceptada · actualizada el 2026-12-14
+> **Ámbito:** `infra/main.bicep`, `infra/apim.bicep`, `infra/aks.bicep`, `infra/sentinel.bicep` y sus parámetros de ejemplo.
+> **Evidencia:** [`infra/main.bicep`](../../infra/main.bicep) (`resourceName`, `names`, `regionCodes`), [`infra/apim.bicep`](../../infra/apim.bicep), [`infra/aks.bicep`](../../infra/aks.bicep), [`infra/sentinel.bicep`](../../infra/sentinel.bicep), [`scripts/check-infra-names.py`](../../scripts/check-infra-names.py) y los parámetros de ejemplo de `infra/`.
+> **Relacionada con:** [`infra/README.md`](../../infra/README.md), [ADR-0014](0014-apim-optin-sku-developer.md), [ADR-0015](0015-aks-acr-optin-y-nombre-de-acr.md) y [ADR-0016](0016-sentinel-optin-y-tope-de-ingesta.md).
 
 Cada recurso de Azure necesita un nombre único, y ese nombre acaba en el portal, en los
 registros y en las alertas. Este documento fija de dónde sale el nombre: de una sola
@@ -45,10 +45,17 @@ IaC; este ADR fija la convención que esa prueba exige.
    compone su nombre con una cadena. Las subredes y los puntos de enlace privados usan
    un papel (`app`, `pe`, `kv`) como segmento de instancia, en lugar del sufijo único.
 4. **Los nombres fijados por Azure no pasan por la función.** Las zonas DNS privadas
-   (`privatelink.vaultcore.azure.net`, `privatelink.azurewebsites.net`) y el nombre
-   `logs` de la configuración del App Service son los que impone la plataforma.
+   (`privatelink.vaultcore.azure.net`, `privatelink.azurewebsites.net`), el nombre
+   `logs` de la configuración del App Service y el nombre `policy` de las políticas de
+   API Management son los que impone la plataforma.
 5. **Abreviaturas CAF usadas:** `vnet`, `snet`, `nsg`, `log`, `kv`, `plan`, `app`,
-   `appi`, `diag`, `pe`, `pec`, `pdnszg` y `vnetlink`.
+   `appi`, `diag`, `pe`, `pec`, `pdnszg`, `vnetlink`, `apim`, `api`, `op`, `cr` y
+   `aks`. Las plantillas opt-in `infra/apim.bicep`, `infra/aks.bicep` e
+   `infra/sentinel.bicep` aplican la misma función y el mismo objeto `names`; el
+   recurso de política usa la excepción `policy`. El tipo `cr` omite los separadores
+   porque Azure Container Registry solo admite caracteres alfanuméricos; la función
+   sigue siendo la única fuente del nombre y el comprobador no necesita una excepción
+   nueva (ADR-0015).
 6. **La prueba del CI recorre la plantilla.** `scripts/check-infra-names.py` lee cada
    declaración `resource` —incluidas las de `existing`, `if` o bucle— y exige que el
    `name` de primer nivel sea `names.<clave>`; comprueba además que cada entrada de
@@ -89,7 +96,8 @@ Bicep no admite una expresión regular en los parámetros.
 - La comprobación de CI que rechaza nombres escritos a mano
   (`scripts/check-infra-names.py`) se apoya en esta convención: recorre las propiedades
   `name` de primer nivel de cada recurso y rechaza todo lo que no sea `names.<clave>`,
-  salvo los nombres que fija la plataforma (`logs` y las zonas DNS privadas) y el
+  salvo los nombres que fija la plataforma (`logs`, las zonas DNS privadas y `policy`
+  de las políticas de API Management), el formato alfanumérico del tipo `cr` y el
   `guid(...)` de la asignación de rol. El job de IaC la ejercitó el 2026-11-24 con
   `'appi-manual'` ([job 138705083970](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/45467177693/job/138705083970)):
   el paso falló y el escaneo de Trivy quedó en verde.

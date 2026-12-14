@@ -3,10 +3,11 @@
 
 La regla está en `docs/adr/0011-nombres-de-recurso-caf.md`: el nombre de cada
 recurso sale del objeto `names`, que lo calcula `resourceName`. Solo se admiten
-las excepciones que fija Azure: las dos zonas DNS privadas y el nombre `logs` de
-la configuración del App Service; el `guid(...)` de una asignación de rol es un
-identificador determinista, no un nombre de recurso. Cualquier otro valor en el
-`name` de primer nivel de un recurso hace fallar la comprobación.
+las excepciones que fija Azure: las dos zonas DNS privadas, el nombre `logs` de
+la configuración del App Service y el identificador `policy` de las políticas de
+API Management; el `guid(...)` de una asignación de rol es un identificador
+determinista, no un nombre de recurso. Cualquier otro valor en el `name` de
+primer nivel de un recurso hace fallar la comprobación.
 """
 
 from __future__ import annotations
@@ -28,7 +29,10 @@ NAMING_FUNCTION = "resourceName("
 # Variables cuyo valor impone Azure, no la plantilla.
 ALLOWED_VARIABLES = {"keyVaultDnsZoneName", "appServiceDnsZoneName"}
 # Pares (tipo de recurso, literal) que también fija la plataforma.
-ALLOWED_LITERALS = {("Microsoft.Web/sites/config", "'logs'")}
+ALLOWED_LITERALS = {
+    ("Microsoft.Web/sites/config", "'logs'"),
+    ("Microsoft.ApiManagement/service/apis/policies", "'policy'"),
+}
 # Pares (tipo de recurso, prefijo de expresión) que no son nombres de recurso.
 ALLOWED_EXPRESSIONS = {("Microsoft.Authorization/roleAssignments", "guid(")}
 

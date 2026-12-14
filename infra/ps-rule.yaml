@@ -1,0 +1,18 @@
+# Configuración de PSRule.Rules.Azure para la plantilla opt-in de API Management.
+#
+# Se usa con Export-AzRuleTemplateData + Assert-PSRule sobre el ARM compilado,
+# porque apim.bicep no tiene valores por defecto para los parámetros que
+# dependen del entorno (tenant, audiencia, backend y editor).
+rule:
+  exclude:
+    # La SKU Developer es una elección deliberada para el laboratorio: no tiene
+    # zona de disponibilidad ni despliegue multirregión (ambos exigen Premium).
+    - Azure.APIM.AvailabilityZone
+    - Azure.APIM.MultiRegion
+    # Falso positivo de PSRule 1.47.0: la regla compara $api.name normalizado como
+    # <servicio>/<api> con el name de Microsoft.Security/apiCollections, que según
+    # la API de Defender for APIs (apiId = identificador de revisión de la API;
+    # el ejemplo oficial usa "echo-api") es solo <api>. La colección de
+    # infra/apim.bicep tiene por tanto el nombre correcto; se revisará cuando la
+    # regla compare el nombre corto de la API.
+    - Azure.APIM.DefenderCloud

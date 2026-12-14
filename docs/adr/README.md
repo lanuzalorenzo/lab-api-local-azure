@@ -23,6 +23,9 @@ Cada ADR contiene: contexto, decisión, alternativas descartadas, consecuencias 
 | [0011](0011-nombres-de-recurso-caf.md) | Nombres de recurso por función CAF: tipo, carga, entorno y región en un solo sitio | Aceptada |
 | [0012](0012-despliegue-por-capas-de-coste.md) | Despliegue por capas de coste: la red siempre, lo demás tras un parámetro | Aceptada |
 | [0013](0013-sse-y-mcp-de-solo-lectura.md) | SSE nativo y MCP de solo lectura para pedidos | Aceptada |
+| [0014](0014-apim-optin-sku-developer.md) | API Management opt-in: plantilla separada y SKU Developer | Aceptada |
+| [0015](0015-aks-acr-optin-y-nombre-de-acr.md) | AKS y ACR opt-in y nombre de ACR sin guiones | Aceptada |
+| [0016](0016-sentinel-optin-y-tope-de-ingesta.md) | Sentinel opt-in con workspace y tope diario de ingesta | Aceptada |
 
 ## Patrones en el código
 

@@ -1,6 +1,6 @@
 # Infraestructura de referencia — EcommerceApi
 
-Levantar la infraestructura a mano en un portal es como amueblar una casa sin plano: sale, pero nadie sabe reproducirla igual mañana. Este directorio contiene el plano en Bicep (el lenguaje con el que Azure describe su infraestructura como texto) para desplegar la API: red, identidad, secretos y registros. **La capa sin coste se desplegó el 2026-11-26 y se retiró el 2026-11-28** (VNet, NSG y subredes); la capa de servicios no se ha desplegado y se valida con `bicep build`, con Trivy config y con la comprobación de nombres en el pipeline. No contiene secretos ni identificadores reales.
+Levantar la infraestructura a mano en un portal es como amueblar una casa sin plano: sale, pero nadie sabe reproducirla igual mañana. Este directorio contiene el plano en Bicep (el lenguaje con el que Azure describe su infraestructura como texto) para desplegar la API: red, identidad, secretos y registros. **La capa sin coste se desplegó el 2026-11-26 y se retiró el 2026-11-28** (VNet, NSG y subredes); la capa de servicios no se ha desplegado y se valida con `bicep build`, con Trivy config y con la comprobación de nombres en el pipeline. API Management tiene una plantilla opt-in separada, `infra/apim.bicep`, que no importa la principal y se documenta en [`docs/runbooks/apim.md`](../docs/runbooks/apim.md). No contiene secretos ni identificadores reales.
 
 ## Arquitectura
 
@@ -39,7 +39,7 @@ Ningún nombre se escribe a mano en la plantilla. La función `resourceName` rec
 tipo, la carga, el entorno, la región y una instancia, y devuelve
 `<tipo>-<carga>-<entorno>-<región>-<instancia>`, con las abreviaturas del Cloud
 Adoption Framework: `vnet`, `snet`, `nsg`, `log`, `kv`, `plan`, `app`, `appi`, `diag`,
-`pe`, `pec`, `pdnszg` y `vnetlink`.
+`pe`, `pec`, `pdnszg`, `vnetlink`, `apim`, `api` y `op`.
 
 | Segmento | Origen | Valores |
 |---|---|---|
@@ -50,10 +50,15 @@ Adoption Framework: `vnet`, `snet`, `nsg`, `log`, `kv`, `plan`, `app`, `appi`, `
 | Instancia | `uniqueString(resourceGroup().id)` o el papel del recurso | Cuatro caracteres, o `app`/`pe`/`kv` |
 
 El tope de siete caracteres en `workload` y las regiones de tres letras mantienen el
-nombre del Key Vault en su máximo de 24 con cualquier entorno. Las zonas DNS privadas y
-el nombre `logs` de la configuración del App Service los fija Azure y no pasan por la
-función. El job de IaC ejecuta `scripts/check-infra-names.py`, que rechaza cualquier
-nombre de recurso escrito a mano. La decisión completa está en
+nombre del Key Vault en su máximo de 24 con cualquier entorno. Las zonas DNS privadas, el
+nombre `logs` de la configuración del App Service y el nombre `policy` de las políticas
+de API Management los fija Azure y no pasan por la función. El tipo `cr` omite los
+guiones porque Azure Container Registry solo admite caracteres alfanuméricos; el nombre
+sigue saliendo de `resourceName`. Las plantillas opt-in `infra/apim.bicep`,
+`infra/aks.bicep` e `infra/sentinel.bicep` aplican la misma función y el mismo objeto
+`names`. El job de IaC
+ejecuta `scripts/check-infra-names.py`, que rechaza cualquier nombre de recurso escrito a
+mano. La decisión completa está en
 [ADR-0011](../docs/adr/0011-nombres-de-recurso-caf.md).
 
 ## Validación local
@@ -92,6 +97,48 @@ az deployment group create \
 
 Antes de desplegar, sustituye los placeholders de `main.parameters.example.json` por valores reales. No subas ese archivo con identificadores reales. El ejemplo trae `desplegarServiciosDePago: false`: cámbialo a `true` solo con presupuesto y autorización.
 
+## Capa opt-in de API Management
+
+`infra/apim.bicep` despliega API Management Developer, una API con tres operaciones, la política JWT y de límite de peticiones, y la colección de Defender for APIs. Es una plantilla separada de `main.bicep` para que el despliegue por defecto siga teniendo coste cero; sus parámetros de ejemplo están en `infra/apim.parameters.example.json` y las exclusiones justificadas de PSRule en `infra/ps-rule.yaml`.
+
+El coste medido de la SKU Developer el 2026-12-14 es 0,0658 USD/hora, unos 48,03 USD/mes (730 h) en `westeurope`; el plan de Defender for APIs y el tráfico de salida se facturan aparte. El procedimiento completo de requisitos, despliegue, pruebas y limpieza está en [`docs/runbooks/apim.md`](../docs/runbooks/apim.md); la incorporación y las alertas de Defender for APIs, en [`docs/runbooks/defender-for-apis.md`](../docs/runbooks/defender-for-apis.md). **No se ha desplegado en Azure**; hoy solo tiene validación estática local: `bicep build`, `bicep lint`, `check-infra-names.py`, PSRule y Trivy config. La plantilla exige un backend HTTPS público, porque no integra VNet y no alcanza el App Service privado de `main.bicep`.
+
+Validación local de esta plantilla:
+
+```bash
+bicep build infra/apim.bicep --outfile /tmp/apim.json
+bicep lint infra/apim.bicep
+python3 scripts/check-infra-names.py infra
+```
+
+## Capa opt-in de AKS y ACR
+
+`infra/aks.bicep` despliega un Azure Container Registry Basic y un clúster AKS con tier `Free`, identidad gestionada, RBAC, emisor OIDC, Workload Identity y un nodo de sistema `Standard_B2s`. Es otra plantilla separada de `main.bicep`: no integra la VNet de la capa gratuita, no instala Ingress ni Azure Policy y no activa Defender for Containers. Sus parámetros de ejemplo están en `infra/aks.parameters.example.json`.
+
+El coste de referencia medido el 2026-12-14 en `westeurope` es 0,1666 USD/día para el ACR Basic y 0,048 USD/hora para el nodo `Standard_B2s`; el plano de control AKS en tier `Free` no se cobra. Una ventana de siete días con un nodo ronda los 9,25 USD antes de disco, salida, balanceador e impuestos; el runbook deja abierta la posible facturación del medidor `FreeTierInfrastructureCost Uptime SLA` de 0,05 USD/hora, que subiría la estimación a unos 17,65 USD. El clúster y el registro se documentan en [`docs/runbooks/aks-acr.md`](../docs/runbooks/aks-acr.md) y la capa de detección en [`docs/runbooks/defender-for-containers.md`](../docs/runbooks/defender-for-containers.md). **No se ha desplegado en Azure**; solo tiene validación estática local: `bicep build`, `bicep lint`, `check-infra-names.py` y Trivy config.
+
+Validación local de esta plantilla:
+
+```bash
+bicep build infra/aks.bicep --outfile /tmp/aks.json
+bicep lint infra/aks.bicep
+python3 scripts/check-infra-names.py infra
+```
+
+## Capa opt-in de Sentinel
+
+`infra/sentinel.bicep` crea el workspace de Log Analytics de laboratorio con SKU `PerGB2018`, retención de 30 días, tope diario de ingesta de 1 GB y permisos de datos por recurso. La inscripción de Microsoft Sentinel no está en la plantilla: su recurso tiene el nombre fijo `default` y hoy choca con `check-infra-names.py`; el runbook la documenta con portal o CLI. Sus parámetros de ejemplo están en `infra/sentinel.parameters.example.json`.
+
+El coste de referencia medido el 2026-12-14 en `westeurope` es 2,99 USD/GB de ingesta de Log Analytics y 5,59 USD/GB de análisis de Sentinel, más 0,13 USD/GB/mes de retención adicional; la fórmula conservadora es 8,58 USD por GB ingerido y analizado, antes de impuestos. El tope de 1 GB/día acota el volumen diario, no el gasto mensual. El procedimiento completo, las fuentes de ingesta, las reglas KQL y la limpieza están en [`docs/runbooks/sentinel.md`](../docs/runbooks/sentinel.md). **No se ha desplegado en Azure**; solo tiene validación estática local: `bicep build`, `bicep lint`, `check-infra-names.py` y Trivy config.
+
+Validación local de esta plantilla:
+
+```bash
+bicep build infra/sentinel.bicep --outfile /tmp/sentinel.json
+bicep lint infra/sentinel.bicep
+python3 scripts/check-infra-names.py infra
+```
+
 ## OIDC de GitHub Actions a Azure (diseño, no activo)
 
 El repositorio no incluye un workflow de despliegue. Para añadirlo de forma segura:
@@ -120,6 +167,6 @@ No se incluye este workflow porque el repositorio no tiene una suscripción de A
 ## Limitaciones
 
 - La plantilla usa una SKU `P1v3` (el tamaño del plan de App Service); el coste no se ha estimado.
-- No incluye WAF, API Management, base de datos ni backup.
+- No incluye WAF, base de datos ni backup. API Management, AKS/ACR y Sentinel no están en `main.bicep`: viven en plantillas opt-in separadas (`infra/apim.bicep`, `infra/aks.bicep` e `infra/sentinel.bicep`), con runbook y coste medido, todavía sin desplegar.
 - La integración VNet de App Service requiere que la subred esté delegada (reservada para ese servicio) y que el plan sea compatible (PremiumV3).
 - El Private Endpoint de App Service y el acceso público deshabilitado deben probarse en un despliegue real.

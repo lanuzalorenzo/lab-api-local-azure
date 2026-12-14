@@ -45,6 +45,9 @@ eng/servicebus-emulator/.sql-password
 
 # Generated IaC output and security reports
 infra/main.json
+infra/apim.json
+infra/aks.json
+infra/sentinel.json
 trivy-*.sarif
 
 # Local SQLite lab database (never commit data)
