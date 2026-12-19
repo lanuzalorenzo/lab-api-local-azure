@@ -28,7 +28,7 @@ El estado de cada control se declara en [`AGENTS.md` §Línea base](AGENTS.md#l�
 
 La API expone dos controladores: `ProductsController` (catálogo) y `OrdersController` (pedidos ligados al usuario autenticado por `oid`/`sub`). El código se organiza en cinco proyectos con una única dirección de dependencias: `Domain` ← `Application` ← `Infrastructure` ← host `EcommerceApi`, más `Contracts`, que no depende de nadie y comparten productor y consumidor. Los controladores solo conocen handlers de `Application`; los adaptadores viven en `Infrastructure`.
 
-Las decisiones estructurales, sus alternativas y la evidencia de cada patrón están en el [registro de ADR](docs/adr/README.md).
+Las decisiones estructurales, sus alternativas y la evidencia de cada patrón están en el [registro de ADR](docs/adr/README.md). Los cuatro patrones de diseño aplicados al flujo de pedidos, con su problema, su prueba y cuándo no usarlos, están en [`docs/patrones-diseno.md`](docs/patrones-diseno.md).
 
 ### Eventos, outbox y consumidor
 
@@ -128,7 +128,7 @@ docker build --secret id=github_token,env=GH_PACKAGES_TOKEN -t ecommerce-api -f 
 dotnet test EcommerceApi.sln
 ```
 
-Cuatro suites (dominio y handlers, arquitectura, infraestructura sobre SQLite e integración HTTP): **94 pruebas**. Las de integración usan un esquema de autenticación de test y cada factory crea su propia base temporal. El desglose está en [`docs/capacidades.md`](docs/capacidades.md#1-verificación-en-un-bloque).
+Cuatro suites (dominio y handlers, arquitectura, infraestructura sobre SQLite e integración HTTP): **112 pruebas**. Las de integración usan un esquema de autenticación de test y cada factory crea su propia base temporal. El desglose está en [`docs/capacidades.md`](docs/capacidades.md#1-verificación-en-un-bloque).
 
 ### Hook local de secretos
 
@@ -212,6 +212,7 @@ La política de dependencias, los plazos por severidad y el estado del primer lo
 | [Referencia de la API](docs/api.md) | Endpoints, contratos, errores, límites y pruebas manuales. Parcial (contrato HTTP validado; SSE y MCP con pruebas locales) |
 | [MCP frente a API](docs/mcp-vs-api.md) | Qué aporta MCP, qué sigue siendo API HTTP y por qué el servidor MCP no sustituye a la API. Parcial (servidor MCP y SSE con pruebas locales; operación en Azure Container Apps y cliente MAUI en diseño) |
 | [Capacidades y evidencia](docs/capacidades.md) | Qué puede afirmarse, con qué prueba y qué queda fuera. Parcial |
+| [Patrones de diseño en el flujo de pedidos](docs/patrones-diseno.md) | Cuatro patrones aplicados con su prueba y cuándo no usarlos. Validado (local) |
 | [Persistencia y consultas](docs/persistence.md) | Esquema, paginación por cursor y planes de consulta. Validado |
 | [Entra ID](docs/entra-id.md) | Registro, configuración, scopes y errores comunes. Validado |
 | [Pruebas con tokens](docs/azure-ad-tests.md) | Token real, BOLA con dos identidades y checklist |

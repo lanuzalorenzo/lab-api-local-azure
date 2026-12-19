@@ -15,7 +15,7 @@ var host = new HostBuilder()
         services.AddSingleton<SqliteSchemaInitializer>();
         services.AddScoped<SqliteSession>();
         services.AddScoped<IProcessedMessageStore, SqliteProcessedMessageStore>();
-        services.AddSingleton<IProcessOrderHandler, ProcessOrderHandler>();
+        services.AddOrderProcessing();
 
         services.AddOptions<StorageOptions>()
             .Configure(options =>

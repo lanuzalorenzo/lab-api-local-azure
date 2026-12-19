@@ -26,7 +26,7 @@ public sealed class ProcessOrderHandlerTests
     {
         var store = new FakeProcessedMessageStore();
 
-        return (new ProcessOrderHandler(store, new FixedTimeProvider(Now)), store);
+        return (new ProcessOrderHandler(store, new FixedTimeProvider(Now), OrderMessageRules.Default), store);
     }
 
     [Fact]
@@ -112,6 +112,31 @@ public sealed class ProcessOrderHandlerTests
         var result = await handler.HandleAsync("1:v1", Serialize(message));
 
         Assert.False(result.Succeeded);
+        Assert.Contains(result.Errors, error => error.Contains("total", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task HandleAsync_WithSeveralInvalidFields_ReportsEveryError()
+    {
+        var (handler, _) = CreateSut();
+        var message = ValidMessage() with
+        {
+            OrderId = 0,
+            UserId = " ",
+            CreatedAt = default,
+            Items = [new OrderCreatedLineV1(0, -1m, 0)],
+            Total = 99m
+        };
+
+        var result = await handler.HandleAsync("1:v1", Serialize(message));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Errors, error => error.Contains("order id", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(result.Errors, error => error.Contains("user", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(result.Errors, error => error.Contains("timestamp", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(result.Errors, error => error.Contains("product id", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(result.Errors, error => error.Contains("quantity", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(result.Errors, error => error.Contains("price", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(result.Errors, error => error.Contains("total", StringComparison.OrdinalIgnoreCase));
     }
 
