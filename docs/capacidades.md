@@ -28,15 +28,15 @@ python3 scripts/check-infra-names.py infra
 gitleaks detect --source . --redact --verbose --exit-code 2
 ```
 
-Resultado observado el 2026-10-29, recuentos al 2026-11-30:
+Resultado observado el 2026-12-19:
 
 | Proyecto de pruebas | Casos | Cobertura de qué |
 |---|---|---|
-| `EcommerceApi.UnitTests` | 45 | Invariantes de dominio y handlers de aplicación |
+| `EcommerceApi.UnitTests` | 53 | Invariantes de dominio y handlers de aplicación |
 | `EcommerceApi.Architecture.Tests` | 7 | Regla de dependencias entre capas |
 | `EcommerceApi.Infrastructure.Tests` | 13 | SQLite, outbox, rollback, consultas, dispatcher y registro |
-| `EcommerceApi.Tests` | 29 | Contrato HTTP, BOLA, CORS, *rate limit*, errores y observabilidad |
-| **Total** | **94** | Sin umbral de cobertura configurado |
+| `EcommerceApi.Tests` | 39 | Contrato HTTP, BOLA, CORS, *rate limit*, errores, composición y observabilidad |
+| **Total** | **112** | Sin umbral de cobertura configurado |
 
 Los recuentos cambian con el código: si actualizas la matriz, ejecuta la
 verificación y ajusta la tabla en el mismo lote.
@@ -157,7 +157,7 @@ Lista deliberada. Sirve para no arrastrar afirmaciones que el código no sostien
 | «Implementé microservicios con Service Bus» | «Implementé un monolito modular con outbox transaccional sobre SQLite, reintentos y *dead-letter*, y un consumidor idempotente; el adaptador de Service Bus está escrito y no desplegado» |
 | «Arquitectura en Azure» | «Desplegué la red de la plantilla Bicep y ejecuté la API en Container Apps; la capa privada —Key Vault, Private Endpoints, App Service— sigue en Diseño» |
 | «Clean Architecture» | «Arquitectura por capas con inversión de dependencias, verificada con pruebas que fallan si se rompe la dirección» |
-| «Alta cobertura de tests» | «94 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP; sin umbral de cobertura» |
+| «Alta cobertura de tests» | «112 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP; sin umbral de cobertura» |
 | «API segura» | «Validación JWT con `JwtBearer`, autorización por propietario con `404` anti-enumeración, CORS denegado por defecto y *rate limiting* de laboratorio» |
 
 La forma general: **verbo + artefacto + límite**. Si falta el límite, la frase

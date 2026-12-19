@@ -26,6 +26,7 @@ Cada ADR contiene: contexto, decisión, alternativas descartadas, consecuencias 
 | [0014](0014-apim-optin-sku-developer.md) | API Management opt-in: plantilla separada y SKU Developer | Aceptada |
 | [0015](0015-aks-acr-optin-y-nombre-de-acr.md) | AKS y ACR opt-in y nombre de ACR sin guiones | Aceptada |
 | [0016](0016-sentinel-optin-y-tope-de-ingesta.md) | Sentinel opt-in con workspace y tope diario de ingesta | Aceptada |
+| [0017](0017-reglas-de-validacion-como-estrategias.md) | Reglas de validación de `OrderCreatedV1` como estrategias | Aceptada |
 
 ## Patrones en el código
 
@@ -34,16 +35,18 @@ Cada patrón que existe se puede señalar en un archivo y comprobar con una prue
 | Patrón | Dónde | Cómo se comprueba |
 |---|---|---|
 | Puertos y adaptadores (DIP) | `Application/Abstractions/` y adaptadores `Sqlite*`/`ServiceBus*` | `LayerDependencyTests.Application_DoesNotReferenceInfrastructureOrHost` |
-| Repository | `SqliteOrderRepository`, `SqliteProductRepository` | `HandleAsync_PersistsTheOrderWithIdentity`, `Commit_PersistsOrderAndOutboxTogether` |
+| Repository | `IProcessedMessageStore`/`SqliteProcessedMessageStore`, `IOrderRepository`/`SqliteOrderRepository` e `IProductRepository`/`SqliteProductRepository` | `ProcessedMessageStore_IsIdempotent`, `HandleAsync_PersistsTheOrderWithIdentity`, `Commit_PersistsOrderAndOutboxTogether` |
 | Unidad de trabajo | `IUnitOfWork`, `SqliteUnitOfWork`; la transacción la abre el handler | `Rollback_LeavesNeitherOrderNorOutboxMessage` |
 | Outbox transaccional | `SqliteOutboxStore`, `OutboxPublisher`, `OutboxDispatcher` | `Publisher_DeadLettersMessage_AfterMaxAttempts`, `Dispatcher_ProcessesPendingMessages_WithoutDisposalErrors` |
 | CQRS ligero | Solo pedidos: `IOrderReadModel`/`SqliteOrderReadModel` y `IOrderRepository`/`Order` | `GetOrders_WithLimit_ReturnsCursorAndNextPage` |
-| Strategy | `IEventPublisher`, con publicador local y de Service Bus según `Publisher:Mode` | Pruebas `Publisher_*`; humo contra el emulador local ([ADR-0009](0009-como-se-prueba-la-mensajeria-en-local.md)), sin despliegue |
+| Strategy | `IOrderMessageRule` y cuatro reglas en `OrderMessageRules.Default`, ejecutadas por `ProcessOrderHandler` ([ADR-0017](0017-reglas-de-validacion-como-estrategias.md)) | `OrderMessageRulesTests`, `HandleAsync_WithSeveralInvalidFields_ReportsEveryError` y `ApiHost_ComposesTheHandlerWithTheDefaultRules` |
+| Adapter | `ProcessOrderFunction` e `IEventPublisher` con `LoggingEventPublisher`/`ServiceBusEventPublisher` | `PublisherCompositionTests` (composición y publicación contra el emulador, fuera de `dotnet test`; [ADR-0009](0009-como-se-prueba-la-mensajeria-en-local.md)) |
+| Mapper explícito | `OrderCreatedMapping` entre `OrderPlacedDomainEvent` y `OrderCreatedV1` | `HandleAsync_WritesTheOutboxMessageInTheSameTransaction` |
 | Factory Method | `Product.Create`/`Rehydrate`, `Order.Create`/`Rehydrate`, resultados de caso de uso | `Aggregates_DoNotExposePublicSetters` y pruebas de invariantes |
 | Fallo esperado como valor | `CreateOrderResult`, `ProcessOrderResult` | `CreateOrder_WithUnknownProduct_ReturnsBadRequest`, `ErrorContractTests` |
 | Consumidor idempotente | `IProcessedMessageStore`, `ProcessOrderHandler` | `ProcessedMessageStore_IsIdempotent` |
 
-Los controladores reciben los handlers por constructor y los invocan directamente. No hay `IMediator` ni despacho por reflexión: el grafo se lee en `Program.cs` y lo comprueba el compilador. El coste asumido es que cada controlador repite inyección y no hay un punto único para telemetría transversal.
+Los controladores reciben los handlers por constructor y los invocan directamente. No hay `IMediator` ni despacho por reflexión: el grafo se lee en `Program.cs` y en `AddOrderProcessing`, y lo comprueba el compilador. El coste asumido es que cada controlador repite inyección y no hay un punto único para telemetría transversal.
 
 **Descartado y por qué:** Abstract Factory, Builder y Decorator no existen en el código y no se documentan como si estuvieran; CQRS completo con base de lectura separada añade sincronización sin una necesidad medida ([ADR-0003](0003-cqrs-ligero-en-pedidos.md)); no hay contenedor de servicios propio ni localizador.
 
