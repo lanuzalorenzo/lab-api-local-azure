@@ -98,7 +98,7 @@ builder.Services.Configure<OrderEventsOptions>(
 builder.Services.AddScoped<ICreateOrderHandler, CreateOrderHandler>();
 builder.Services.AddScoped<IGetOrdersHandler, GetOrdersHandler>();
 builder.Services.AddScoped<IGetOrderByIdHandler, GetOrderByIdHandler>();
-builder.Services.AddSingleton<IProcessOrderHandler, ProcessOrderHandler>();
+builder.Services.AddOrderProcessing();
 
 // Shared controls live in the LL packages: deny-by-default CORS, hardened JWT,
 // rate limiting, security headers, ProblemDetails, HTTPS/HSTS and health checks.

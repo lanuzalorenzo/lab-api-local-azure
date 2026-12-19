@@ -65,7 +65,7 @@ La tabla de STRIDE dice qué puede salir mal; esta sección dice dónde acaba lo
 |---|---|---|---|---|
 | Cliente ↔ host | HTTPS con bearer JWT | host | la superficie entera de la API, actuando como ese usuario | `JwtBearer` (firma, `iss`, `aud`, `exp`), rate limit de 120/min, cuerpo de 16 KB, contenedor no-root |
 | Host ↔ Entra ID | metadatos y claves públicas | host | validación de tokens de todo el proceso | firma comprobada en local; la caché de claves la aporta la librería, sin verificar aquí |
-| Host ↔ Infrastructure | registro de dependencias del contenedor | host | cualquier adaptador que componga el proceso | `Controllers_DoNotDependOnInfrastructure`; la composición vive solo en `Program.cs` |
+| Host ↔ Infrastructure | registro de dependencias del contenedor | host | cualquier adaptador que componga el proceso | `Controllers_DoNotDependOnInfrastructure`; la composición vive en los hosts y en `AddOrderProcessing` (`EcommerceApi.Infrastructure/Processing`), con prueba del host de la API |
 | Application ↔ Infrastructure | puertos (`IOrderRepository`, `IProductRepository`) | Application | los adaptadores, nunca el dominio | [ADR-0002](adr/0002-capas-y-regla-de-dependencias.md) y `LayerDependencyTests`, que impiden instanciar adaptadores fuera del host |
 | Infrastructure ↔ SQLite y outbox | lectura y escritura del archivo | Infrastructure | el almacén entero, sin copia | volumen local y usuario no-root; SQLite es un archivo en proceso, no un servicio en red |
 | Host ↔ Function y Service Bus | `OrderCreatedV1` | host e Infrastructure | consumidor idempotente | diseñado, no desplegado |
