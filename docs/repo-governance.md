@@ -2,8 +2,8 @@
 
 Una rama principal sin reglas es una puerta sin cerradura: cualquiera con permiso de escritura entra, y el historial se puede reescribir. Este documento describe las cerraduras que GitHub aplica en `main`, cómo se comprobó que cierran y qué queda fuera de su alcance.
 
-> **Estado:** Validado (ruleset activo, PR y siete checks obligatorios) · Parcial (sin revisor humano).
-> **Última revisión:** 2026-11-04.
+> **Estado:** Validado (ruleset activo, PR y ocho checks obligatorios) · Parcial (sin revisor humano).
+> **Última revisión:** 2026-12-21.
 > **Evidencia:** ruleset `main`; [PR #12](https://github.com/lanuzalorenzo/lab-api-local-azure/pull/12) y [run 40887287486](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/40887287486) (2026-10-29); rechazo de push directo y de push forzado comprobado el 2026-11-04 ([PR #34](https://github.com/lanuzalorenzo/lab-api-local-azure/pull/34)).
 
 ## 1. Estado actual
@@ -13,7 +13,7 @@ Reglas activas en `main`:
 | Regla | Valor | Estado |
 |---|---|---|
 | Pull request obligatorio | Activo | Validado |
-| Checks obligatorios | 7 | Validado |
+| Checks obligatorios | 8 | Validado |
 | Rama actualizada antes del merge | Activo | Configurado |
 | Historial lineal y squash | Activo | Configurado |
 | Force push | Bloqueado | Validado |
@@ -22,7 +22,7 @@ Reglas activas en `main`:
 | Actores de bypass | Ninguno: tampoco el propietario | Validado |
 | Permiso de merge | Solo el propietario, salvo PRs de Dependabot de parche y minor | Configurado |
 
-Los siete checks exigidos son:
+Los ocho checks exigidos son:
 
 1. `Compilación, formato y pruebas (.NET 10)`
 2. `Detección de secretos (historial completo)`
@@ -31,19 +31,21 @@ Los siete checks exigidos son:
 5. `Hardening y escaneo de contenedor`
 6. `Seguridad de infraestructura como código (Bicep)`
 7. `Revisión de dependencias (solo PR)`
+8. `Commit format`
 
-El último solo se ejecuta en pull requests; por eso el requisito se evalúa ahí y no
-en los push a `main`, donde aparece como `skipped`.
+El séptimo solo se ejecuta en pull requests; por eso el requisito se evalúa ahí y no
+en los push a `main`, donde aparece como `skipped`. `Commit format` se ejecuta en
+cada pull request y en cada push a `main` mediante `.github/workflows/commit-format.yml`.
 
 ## 2. Flujo
 
-Todo cambio va por rama y PR. El PR necesita los siete checks y rama actualizada.
-Solo el propietario fusiona; cualquier cambio externo pasa por su merge. La excepción son las PRs de Dependabot de parche y minor, que fusiona el flujo automático cuando pasan los siete checks.
+Todo cambio va por rama y PR. El PR necesita los ocho checks y rama actualizada.
+Solo el propietario fusiona; cualquier cambio externo pasa por su merge. La excepción son las PRs de Dependabot de parche y minor, que fusiona el flujo automático cuando pasan los ocho checks.
 
 ## 3. Por qué no se exigen aprobaciones
 
 GitHub no permite aprobar el propio pull request. Con un solo mantenedor y una
-aprobación obligatoria, el repositorio quedaría bloqueado. La barrera es PR, siete
+aprobación obligatoria, el repositorio quedaría bloqueado. La barrera es PR, ocho
 checks y permiso de merge del propietario. Si se añade un segundo revisor, se sube
 `required_approving_review_count` a 1.
 
@@ -90,4 +92,5 @@ existen, pero no son obligatorios. Con las reglas activas, el pipeline pasa de
 ## 6. Referencias
 
 - Pipeline: [`.github/workflows/devsecops-ci.yml`](../.github/workflows/devsecops-ci.yml)
+- Formato de commits: [`.github/workflows/commit-format.yml`](../.github/workflows/commit-format.yml)
 - Ruleset: `gh api repos/lanuzalorenzo/lab-api-local-azure/rulesets`

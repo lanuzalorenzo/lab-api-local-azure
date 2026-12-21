@@ -11,6 +11,7 @@
 set -euo pipefail
 
 hooks_dir="scripts/hooks"
+hooks=(pre-commit commit-msg)
 min_gitleaks="8.19"
 
 usage() {
@@ -18,7 +19,7 @@ usage() {
 Apunta este clon a los hooks versionados en scripts/hooks.
 
   scripts/install-git-hooks.sh              instala
-  scripts/install-git-hooks.sh --check      falla si no está instalado o no escanea
+  scripts/install-git-hooks.sh --check      falla si algún hook falta o no es ejecutable
   scripts/install-git-hooks.sh --uninstall  borra core.hooksPath de este clon
   scripts/install-git-hooks.sh --force      sustituye otro core.hooksPath
 
@@ -27,8 +28,9 @@ vez por clon. El valor es relativo, así que cada worktree usa su copia de
 scripts/hooks. Si la rama activa no tiene ese directorio, Git no ejecuta ningún
 hook; --check lo detecta.
 
---check también falla si falta Gitleaks o es anterior a 8.19, porque entonces el
-hook dejaría pasar los commits sin escanearlos o abortaría todos.
+--check comprueba `pre-commit` y `commit-msg`, y también falla si falta Gitleaks
+o es anterior a 8.19, porque entonces el hook dejaría pasar los commits sin
+escanearlos o abortaría todos.
 TEXT
 }
 
@@ -70,10 +72,12 @@ case "${1:-}" in
       echo "No instalado: core.hooksPath es '${current:-sin definir}'."
       exit 1
     fi
-    if [[ ! -x "$hooks_dir/pre-commit" ]]; then
-      echo "Configurado, pero $hooks_dir/pre-commit no existe o no es ejecutable."
-      exit 1
-    fi
+    for hook in "${hooks[@]}"; do
+      if [[ ! -x "$hooks_dir/$hook" ]]; then
+        echo "Configurado, pero $hooks_dir/$hook no existe o no es ejecutable."
+        exit 1
+      fi
+    done
     if [[ -z "$gitleaks_path" ]]; then
       echo "Instalado, pero inerte: Gitleaks no está en PATH ni en ~/.local/bin."
       exit 1
@@ -122,7 +126,9 @@ case "${1:-}" in
     ;;
 esac
 
-[[ -f "$hooks_dir/pre-commit" ]] || { echo "Error: falta $hooks_dir/pre-commit." >&2; exit 1; }
+for hook in "${hooks[@]}"; do
+  [[ -f "$hooks_dir/$hook" ]] || { echo "Error: falta $hooks_dir/$hook." >&2; exit 1; }
+done
 
 if [[ -n "$local_value" && "$local_value" != "$hooks_dir" && "${1:-}" != "--force" ]]; then
   echo "Error: core.hooksPath ya es '$local_value' en este clon." >&2
@@ -130,7 +136,9 @@ if [[ -n "$local_value" && "$local_value" != "$hooks_dir" && "${1:-}" != "--forc
   exit 1
 fi
 
-chmod +x "$hooks_dir/pre-commit"
+for hook in "${hooks[@]}"; do
+  chmod +x "$hooks_dir/$hook"
+done
 
 default_hooks="$(git rev-parse --git-common-dir)/hooks"
 if [[ -d "$default_hooks" ]]; then

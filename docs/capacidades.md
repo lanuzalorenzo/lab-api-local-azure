@@ -74,7 +74,7 @@ El contrato completo, incluido el formato de error, está en
 | DTOs de entrada contra *mass assignment* | `Models/Create*Request.cs` | Revisión de código; `Id` no es asignable | Validado (CI) |
 | Sin cabecera `Server` (huella del servidor web) | `LL.Security` `0.3.0`, dentro de `UseSecurityHeaders` | `ServerHeaderTests` fija la opción; job `container-security`: `scripts/check-server-header.sh` contra el contenedor | Validado (CI, 2026-11-09) |
 | Escaneo de secretos sobre historial completo | Acción `gitleaks` de [`core`](https://github.com/lanuzalorenzo/core), en el job `secret-scanning` de `.github/workflows/devsecops-ci.yml` | Ejecución en GitHub Actions | Validado (CI) |
-| Acciones de terceros fijadas a SHA completo | `.github/workflows/*.yml` y `scripts/check-workflow-pins.py` | Paso del job `build-and-test`; 27 referencias, 19 por SHA, 8 propias por etiqueta y 0 hallazgos en local y en el [run 50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) (2026-12-21) | Validado (CI) |
+| Acciones de terceros fijadas a SHA completo | `.github/workflows/*.yml` y `scripts/check-workflow-pins.py` | Paso del job `build-and-test`; 29 referencias, 20 por SHA, 9 propias por etiqueta y 0 hallazgos en local y en el [run 50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) (2026-12-21) | Validado (CI) |
 | Aviso de secretos antes del commit (hook local) | `scripts/hooks/pre-commit` | `scripts/install-git-hooks.sh --check` (instalación y versión) y `gitleaks git --staged` sobre un cambio preparado | Parcial: opt-in por clon, no lo impone la plataforma |
 | SAST con CodeQL (`security-extended`) | Workflow, job `sast` | Ejecución en GitHub Actions | Validado (CI) |
 | SCA con Trivy, bloqueante en `CRITICAL`/`HIGH` | Workflow, job `sca` | Ejecución en GitHub Actions | Validado (CI) |
@@ -118,6 +118,7 @@ importante y está en el threat model como `Parcial` en *Information Disclosure*
 | Fakes propios en lugar de framework de *mocking* | `tests/EcommerceApi.UnitTests/Fakes/InMemoryFakes.cs` | Revisión de código | Validado (CI) |
 | Verificación de formato en CI | Workflow, job `build-and-test` | `dotnet format --verify-no-changes` | Validado (CI) |
 | Pipeline con 7 jobs: build, secretos, SAST, SCA, contenedor, IaC y revisión de dependencias | `.github/workflows/devsecops-ci.yml` | Ejecución en Actions | Validado (CI) |
+| Formato de commits en PR y push a `main` | `.github/workflows/commit-format.yml` con `core/actions/commit-format@v1.12` | Job `Commit format` | Pendiente (primer run en esta PR) |
 | Imagen firmada con cosign keyless | `.github/workflows/container-publish.yml`, job `sign` | `cosign sign` y `cosign verify` en el mismo job | Validado (CI, 2026-11-12) |
 | SBOM atestado y ligado al digest | `.github/workflows/container-publish.yml`, job `sign` | `cosign attest --type cyclonedx` y `cosign verify-attestation` | Validado (CI, 2026-11-12) |
 | Imagen multi-stage con usuario no privilegiado | `Dockerfile` (`USER $APP_UID`) | Job `container-security` | Validado (CI) |

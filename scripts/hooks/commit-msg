@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+# Commit-msg hook: enforce type(scope): imperative summary in English.
+"""Hook commit-msg: exige formato uniforme y asunto en inglés.
+
+Formato: type(scope): imperative summary in English
+Tipos: feat, fix, docs, refactor, test, chore. Scope obligatorio.
+
+La detección de castellano evita falsos positivos con nombres propios en
+mayúscula, rutas e identificadores. No pretende ser un detector lingüístico
+perfecto: bloquea las señales claras (tildes en palabras en minúscula, verbos
+y sustantivos castellanos frecuentes y varias palabras funcionales seguidas).
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+
+ALLOWED_TYPES = ("feat", "fix", "docs", "refactor", "test", "chore")
+FORMAT = re.compile(
+    r"^(?:" + "|".join(ALLOWED_TYPES) + r")\([a-z0-9][a-z0-9-]*\): [a-z][^\r\n]*$"
+)
+
+STRONG = set(
+    """
+    añade añadir añadido añadida aplica aplicar apunta apuntar arregla
+    arreglar abre abrir actualiza actualizar adapta adaptar agrega agregar
+    alinea alinear anota anotar baja bajar bloquea bloquear borra borrar
+    borrado cambia cambiar cambio cambios carga cargar cierra cerrar cierre
+    cierres cola colas como comprueba comprobar comprobados contenido
+    contenidos corrige corregir corrección correcciones crea crear cuenta
+    cuentas curso cursos decidir decisión decisiones declina declinar deja
+    dejar después detiene detener diario día días documenta documentar durante
+    elimina eliminar emulador enlaza enlazar ensayo ensayos entrega entregas
+    entra entrar escribe escribir escríbelo estado estados evita evitar examen
+    exámenes evaluación evaluaciones exige exigir explica explicar fases fecha
+    fechas fila filas filtra filtrar fija fijar frente frentes fuente fue
+    guarda guardar guía guías guion guiones hace hacen haber hasta hoy hora
+    horas identificador incluso indica indicar infraestructura inscribe
+    inscribir interfaz intervención lleva llevar limpia limpieza limpiar
+    listado listados listo lista mientras mide medir mitad módulo módulos
+    muestra mostrar muerta mueve mover nota notas nuevo nueva nuevos nuevas
+    obtiene obtener oculta ocultar página páginas pasa pasar pausa pausar
+    pendiente perfiles permite permitir plataforma práctica prácticas prepara
+    preparar primero primera prueba pruebas publica publicar publicaciones
+    puesta queda quedan quedar quita quitar recibidos reclamos recupera
+    recuperar registra registrar regla reglas renombra renombrar reorganiza
+    reorganizar repositorio repositorios restaura restaurar resultados retira
+    retirar revisa revisar revisión ruta salir semana semanas servidor
+    servidores sesión sesiones sigue seguir simplifica simplificar siembra
+    sirve servir sobre sube subida subidas subir sujeto sustituye sustituir
+    tabla tablas tarea tareas temporales tema temas tiene tienen toda todas
+    toma tomar trabaja trabajar traduce traducir trae traer unifica unificar
+    usa usar usuario usuarios utiliza utilizar valida validar ventana ver
+    verdad verifica verificar vistas vive vivir vuelta vueltas
+    """.split()
+)
+
+WEAK = set(
+    """
+    al como cuando de del donde el en entre esta este estos estas ese esa
+    esos esas hay la las le les lo los más muy nos os pero por que se según
+    siempre sin sus también todo todos una uno unos unas nunca cuando donde
+    mientras ante bajo contra desde hacia hasta mediante sobre tras solo
+    """.split()
+)
+
+
+def subject_of(text: str) -> str:
+    for line in text.splitlines():
+        if line.startswith("#"):
+            continue
+        if line.strip():
+            return line.rstrip()
+    return ""
+
+
+def clean_summary(summary: str) -> str:
+    s = re.sub(r"`[^`]*`", " ", summary)
+    s = re.sub(r"https?://\S+", " ", s)
+    # Rutas, scopes de dependencia e identificadores con separadores no son prosa.
+    s = re.sub(r"[^\s]*[/_.-][^\s]*", " ", s)
+    return s
+
+
+def looks_spanish(summary: str) -> bool:
+    s = clean_summary(summary)
+    tokens = re.findall(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ][A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]*", s)
+    lowered = [t.lower() for t in tokens if not t[0].isupper()]
+    if any(re.search(r"[áéíóúüñ]", token) for token in lowered):
+        return True
+    if any(word in STRONG for word in lowered):
+        return True
+    weak_hits = {word for word in lowered if word in WEAK}
+    return len(weak_hits) >= 3
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        print("Uso: commit-msg <fichero-del-mensaje>", file=sys.stderr)
+        return 2
+    with open(sys.argv[1], "r", encoding="utf-8", errors="replace") as handle:
+        message = handle.read()
+    subject = subject_of(message)
+    if not subject:
+        print("Commit abortado: el mensaje está vacío.", file=sys.stderr)
+        return 1
+    if not FORMAT.match(subject):
+        print(
+            "Commit abortado: el asunto no cumple el formato.\n"
+            "  Esperado: type(scope): imperative summary in English\n"
+            "  Tipos: feat, fix, docs, refactor, test, chore\n"
+            "  Scope obligatorio en minúsculas; resumen en inglés, imperativo y en minúscula.\n"
+            f"  Asunto: {subject}",
+            file=sys.stderr,
+        )
+        return 1
+    summary = subject.split("): ", 1)[1]
+    if looks_spanish(summary):
+        print(
+            "Commit abortado: el asunto parece estar en castellano.\n"
+            "  Escribe el resumen en inglés; los nombres propios, rutas e\n"
+            "  identificadores se pueden conservar tal cual.\n"
+            f"  Asunto: {subject}",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

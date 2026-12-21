@@ -20,7 +20,7 @@ Ejecutar ese tramo exige un broker. Las reglas del repositorio cierran dos puert
 3. **Dos procesos separados**: el compose levanta el emulador y SQL Server 2022, que es su dependencia; un programa pequeño publica con el `ServiceBusEventPublisher` real y consume con `ServiceBusReceiver`, comparando identificador, asunto, tipo de contenido y cuerpo.
 4. **Fuera de la suite de producto.** El humo es un comando propio (`scripts/servicebus-emulator.sh smoke`) y un workflow propio. La prueba de composición vive en un proyecto aparte, `tests/EcommerceApi.Emulator.Tests`, fuera de `EcommerceApi.sln`; la suite de producto sigue sin Docker.
 5. **La contraseña de SQL se genera** en local y se guarda en `eng/servicebus-emulator/.sql-password`, ignorado por Git. Los puertos se publican solo en `127.0.0.1`.
-6. **El workflow no es obligatorio**: corre solo cuando el PR toca la mensajería y queda fuera de los siete checks de `main`.
+6. **El workflow no es obligatorio**: corre solo cuando el PR toca la mensajería y queda fuera de los ocho checks de `main`.
 
 ## 3. Alternativas descartadas
 
@@ -59,7 +59,7 @@ La regla que queda: **Docker entra en `dotnet test` cuando el contenedor es el s
 - El adaptador se ejecuta de verdad: evidencia del 2026-11-14, con salida transcrita en el runbook.
 - Cero credenciales de Azure y cero coste.
 - El mismo comando sirve en local y en CI, así que no hay dos procedimientos que se separen con el tiempo.
-- La suite de producto sigue siendo rápida y ejecutable sin Docker, que es lo que permite que los siete checks no dependan de un contenedor.
+- La suite de producto sigue siendo rápida y ejecutable sin Docker, que es lo que permite que los ocho checks no dependan de un contenedor.
 
 **Coste asumido**
 
