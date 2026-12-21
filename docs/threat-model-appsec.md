@@ -56,7 +56,7 @@ La tabla de STRIDE dice qué puede salir mal; esta sección dice dónde acaba lo
 | Pedidos y su `UserId` | SQLite | lectura y alteración de pedidos ajenos; filtrado por identidad y `404` |
 | `OrderCreatedV1` y `ProcessedMessages` | outbox e idempotencia en SQLite | pedidos duplicados o inventados; escritura atómica y `messageId` |
 | Credenciales de despliegue | pipeline, fuera del repo | tocar la suscripción; hoy no existen (OIDC diseñado, no activo) |
-| Imagen publicada y workflows | GHCR (`container-publish.yml`) y `core`; el SBOM, en el artefacto de la ejecución | cadena de suministro; Gitleaks, Trivy, dependency-review, inventario SBOM CycloneDX, firma keyless y atestación del digest publicado |
+| Imagen publicada y workflows | GHCR (`container-publish.yml`) y `core`; el SBOM, en el artefacto de la ejecución | cadena de suministro; acciones de terceros fijadas a SHA (auditoría local; primera ejecución en CI pendiente), Gitleaks, Trivy, dependency-review, inventario SBOM CycloneDX, firma keyless y atestación del digest publicado |
 | Identidad de agente (futuro) | por definir | ejecutar cambios de cloud con identidad propia; §4 |
 
 ### 3.2 Límites de confianza
@@ -148,6 +148,7 @@ El pipeline `.github/workflows/devsecops-ci.yml` ejecuta:
 4. **Container scan** con Trivy y verificación de usuario no-root.
 5. **IaC scan** con Trivy config sobre `infra/`.
 6. **Dependency Review** en pull requests.
+7. **Acciones fijadas** con `scripts/check-workflow-pins.py` en el job `build-and-test`; exige SHA completo para acciones de terceros. En local no tuvo hallazgos el 2026-12-21; la primera ejecución en CI está pendiente.
 
 Los resultados se publican como SARIF en GitHub Security.
 

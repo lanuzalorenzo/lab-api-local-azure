@@ -29,6 +29,7 @@ Este repositorio estrena lo que después se aplica en otro sitio: una versión n
 - CORS con denegación por defecto y orígenes explícitos.
 - Cabeceras de seguridad y política de contenido restrictiva desde `LL.Security`: la API devuelve JSON y no carga ni incrusta nada. Servir HTML o un recurso externo exige cambiar la política, no copiar el middleware.
 - Dockerfile con usuario no privilegiado (`USER $APP_UID`).
+- Las acciones de terceros de los workflows se fijan a un SHA completo de 40 hex; las acciones propias `lanuzalorenzo/core` usan etiqueta de versión y las rutas locales no salen del repositorio. `scripts/check-workflow-pins.py` lo comprueba en el job de compilación y en la verificación local.
 - Sin secretos ni cadenas reales en el código: `appsettings.Development.json` (ignorado), user-secrets o variables de entorno.
 - Pruebas de integración en `tests/EcommerceApi.Tests` para cualquier cambio de comportamiento.
 
@@ -52,6 +53,7 @@ Los identificadores y el criterio son los de [`shared-dotnet/docs/linea-base.md`
 | `sca` | Validado | job `sca` con Trivy, bloqueante en `HIGH` y `CRITICAL` con corrección disponible; [run 45411139036](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/45411139036) (2026-11-24). |
 | `contenedor` | Validado | `Dockerfile` con `USER $APP_UID`; el CI comprueba que el UID no es 0 y escanea la imagen; [run 45411139036](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/45411139036) (2026-11-24). |
 | `dependabot` | Validado | `.github/dependabot.yml` y `dependabot-auto-merge.yml` para parche y menor; [PR #55](https://github.com/lanuzalorenzo/lab-api-local-azure/pull/55) fusionada por el flujo. |
+| `acciones-fijadas` | Parcial | `scripts/check-workflow-pins.py`: 27 referencias, 19 por SHA, 8 propias por etiqueta y 0 hallazgos en local (2026-12-21); primera ejecución como paso de `build-and-test` en CI pendiente. |
 | `main` | Validado | ruleset `main` con pull request y siete checks; sin revisor humano porque un solo mantenedor no puede aprobar su PR; [`repo-governance.md`](docs/repo-governance.md). |
 | `iac` | Validado | `bicep build infra/main.bicep`, Trivy config y `scripts/check-infra-names.py` en el job de IaC; [run 45468481809](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/45468481809) en `main` y un nombre a mano rechazado en el [job 138705083970](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/45467177693/job/138705083970) (2026-11-24). La capa sin coste se desplegó el 2026-11-26 y se retiró el 2026-11-28; la capa de servicios sigue sin desplegar. |
 
@@ -71,14 +73,15 @@ bicep build infra/apim.bicep --outfile /tmp/apim.json
 bicep build infra/aks.bicep --outfile /tmp/aks.json
 bicep build infra/sentinel.bicep --outfile /tmp/sentinel.json
 python3 scripts/check-infra-names.py infra
+python3 scripts/check-workflow-pins.py .github/workflows
 gitleaks detect --source . --redact --verbose --exit-code 2
 ```
 
-Los pasos .NET, el escaneo de secretos, SAST, SCA, el escaneo de imagen y el de IaC se ejecutan con las acciones compartidas de [`core`](https://github.com/lanuzalorenzo/core) desde `.github/workflows/devsecops-ci.yml`; construir la imagen, comprobar el UID y compilar las cuatro plantillas Bicep siguen en ese workflow. El hook local de secretos se instala con `scripts/install-git-hooks.sh` y se comprueba con `--check`; es un aviso temprano, no sustituye al CI. **Definición de cambio listo:** los diez comandos anteriores sin fallos y los siete checks del pipeline en verde, sin bypass. La gobernanza de `main` y los checks obligatorios están en `docs/repo-governance.md`; no presentes un bypass como flujo válido.
+Los pasos .NET, el escaneo de secretos, SAST, SCA, el escaneo de imagen y el de IaC se ejecutan con las acciones compartidas de [`core`](https://github.com/lanuzalorenzo/core) desde `.github/workflows/devsecops-ci.yml`; construir la imagen, comprobar el UID y compilar las cuatro plantillas Bicep siguen en ese workflow. El job de compilación ejecuta además `scripts/check-workflow-pins.py` sobre `.github/workflows`. El hook local de secretos se instala con `scripts/install-git-hooks.sh` y se comprueba con `--check`; es un aviso temprano, no sustituye al CI. **Definición de cambio listo:** los once comandos anteriores sin fallos y los siete checks del pipeline en verde, sin bypass. La gobernanza de `main` y los checks obligatorios están en `docs/repo-governance.md`; no presentes un bypass como flujo válido.
 
 Un cambio que introduzca una regla nueva que el repositorio deba cumplir —un archivo raíz que pueda romper la compilación, un check obligatorio nuevo o un cambio del estado declarado de un control— actualiza este archivo y los documentos que repiten esa regla, en el mismo lote.
 
-La composición del camino de mensajería vive fuera de la suite normal: `scripts/servicebus-emulator.sh up`, `dotnet test tests/EcommerceApi.Emulator.Tests/EcommerceApi.Emulator.Tests.csproj -c Release`, `dotnet format tests/EcommerceApi.Emulator.Tests/EcommerceApi.Emulator.Tests.csproj --verify-no-changes --no-restore` y `scripts/servicebus-emulator.sh down`. El proyecto está fuera de `EcommerceApi.sln`, lo ejecuta el workflow del emulador y no entra en los diez comandos ni en los siete checks obligatorios.
+La composición del camino de mensajería vive fuera de la suite normal: `scripts/servicebus-emulator.sh up`, `dotnet test tests/EcommerceApi.Emulator.Tests/EcommerceApi.Emulator.Tests.csproj -c Release`, `dotnet format tests/EcommerceApi.Emulator.Tests/EcommerceApi.Emulator.Tests.csproj --verify-no-changes --no-restore` y `scripts/servicebus-emulator.sh down`. El proyecto está fuera de `EcommerceApi.sln`, lo ejecuta el workflow del emulador y no entra en los once comandos ni en los siete checks obligatorios.
 
 ## Commits
 

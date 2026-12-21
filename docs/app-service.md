@@ -278,7 +278,7 @@ Decisión provisional: **B para el primer despliegue**, documentando la apertura
 ## 8. Despliegue y slots
 
 - **Artefacto:** zip deploy del publish de .NET (`dotnet publish`) o imagen de contenedor. **Decisión provisional: zip** (ver §4.3); si se elige contenedor hay que cambiar `linuxFxVersion` y añadir el registro.
-- **Autenticación del pipeline:** OIDC federado con `azure/login@v2` y `permissions: id-token: write`. Sin secretos de larga duración. Ya está documentado en `infra/README.md` como diseño.
+- **Autenticación del pipeline:** OIDC federado con `azure/login` (v2) fijada a un SHA completo y `permissions: id-token: write`. Sin secretos de larga duración. Ya está documentado en `infra/README.md` como diseño.
 - **Slots:** `staging` → swap a `production`. Permiten calentar y volver atrás. **Exigen Standard o superior**; con B1 no hay slots.
 - **Warm-up:** `applicationInitialization` o `WEBSITE_SWAP_WARMUP_PING_PATH` apuntando a `/health`.
 - **Rollback:** swap inverso del slot, no redeploy.
