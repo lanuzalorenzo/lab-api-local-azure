@@ -1,8 +1,8 @@
 # Capacidades y evidencia
 
-> **Estado:** Parcial (2026-11-28). Matriz normalizada a los cinco estados del workspace, con el alcance entre paréntesis cuando importa (`CI`, `local`, `documento`). Queda por comprobar la validación JWT fuera de CI, el hook de secretos opt-in, el despliegue de Service Bus y la capa de pago —red privada, Key Vault y observabilidad—, que sigue en Diseño. El despliegue de la red y de la API en la capa gratuita se registra en la evidencia de la Fase 1; se retiró el 2026-11-28.
+> **Estado:** Parcial (2026-12-21). Matriz normalizada a los cinco estados del workspace, con el alcance entre paréntesis cuando importa (`CI`, `local`, `documento`). Queda por comprobar la validación JWT fuera de CI, el hook de secretos opt-in, el despliegue de Service Bus y la capa de pago —red privada, Key Vault y observabilidad—, que sigue en Diseño. El paso que audita las acciones fijadas a SHA está validado en local y pendiente de su primera ejecución en CI. El despliegue de la red y de la API en la capa gratuita se registra en la evidencia de la Fase 1; se retiró el 2026-11-28.
 > **Ámbito:** qué puede afirmarse sobre este repositorio, con qué se comprueba y qué queda fuera.
-> **Evidencia:** `dotnet test`, `.github/workflows/devsecops-ci.yml`, `infra/main.bicep`, `scripts/check-infra-names.py` y `docs/`.
+> **Evidencia:** `dotnet test`, `.github/workflows/devsecops-ci.yml`, `infra/main.bicep`, `scripts/check-infra-names.py`, `scripts/check-workflow-pins.py` y `docs/`.
 > **Relacionada con:** [Referencia de la API](api.md), [resumen de estado](../README.md#estado-de-seguridad), [capas gratuitas y de pago](plataforma-gratis-y-pago.md), [ADR](adr/README.md).
 
 Cualquier repositorio puede decir que «hace seguridad». Este documento hace la
@@ -25,6 +25,7 @@ bicep build infra/apim.bicep --outfile /tmp/apim.json
 bicep build infra/aks.bicep --outfile /tmp/aks.json
 bicep build infra/sentinel.bicep --outfile /tmp/sentinel.json
 python3 scripts/check-infra-names.py infra
+python3 scripts/check-workflow-pins.py .github/workflows
 gitleaks detect --source . --redact --verbose --exit-code 2
 ```
 
@@ -73,6 +74,7 @@ El contrato completo, incluido el formato de error, está en
 | DTOs de entrada contra *mass assignment* | `Models/Create*Request.cs` | Revisión de código; `Id` no es asignable | Validado (CI) |
 | Sin cabecera `Server` (huella del servidor web) | `LL.Security` `0.3.0`, dentro de `UseSecurityHeaders` | `ServerHeaderTests` fija la opción; job `container-security`: `scripts/check-server-header.sh` contra el contenedor | Validado (CI, 2026-11-09) |
 | Escaneo de secretos sobre historial completo | Acción `gitleaks` de [`core`](https://github.com/lanuzalorenzo/core), en el job `secret-scanning` de `.github/workflows/devsecops-ci.yml` | Ejecución en GitHub Actions | Validado (CI) |
+| Acciones de terceros fijadas a SHA completo | `.github/workflows/*.yml` y `scripts/check-workflow-pins.py` | Paso del job `build-and-test`; 27 referencias, 19 por SHA, 8 propias por etiqueta y 0 hallazgos en local el 2026-12-21 | Parcial (local; primera ejecución en CI pendiente) |
 | Aviso de secretos antes del commit (hook local) | `scripts/hooks/pre-commit` | `scripts/install-git-hooks.sh --check` (instalación y versión) y `gitleaks git --staged` sobre un cambio preparado | Parcial: opt-in por clon, no lo impone la plataforma |
 | SAST con CodeQL (`security-extended`) | Workflow, job `sast` | Ejecución en GitHub Actions | Validado (CI) |
 | SCA con Trivy, bloqueante en `CRITICAL`/`HIGH` | Workflow, job `sca` | Ejecución en GitHub Actions | Validado (CI) |

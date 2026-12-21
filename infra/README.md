@@ -146,7 +146,7 @@ El repositorio no incluye un workflow de despliegue. Para añadirlo de forma seg
 1. Crea una identidad federada en Entra ID para el repositorio (una cuenta de Azure que confía en GitHub sin contraseña guardada).
 2. Asigna permisos mínimos sobre el grupo de recursos.
 3. Guarda `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` y `AZURE_SUBSCRIPTION_ID` como variables del repositorio (no secretos de larga duración).
-4. Usa `azure/login@v2` con `permissions: id-token: write`:
+4. Usa `azure/login` (v2) y `actions/checkout` (v4) fijadas a un SHA completo, con `permissions: id-token: write`:
 
 ```yaml
 permissions:
@@ -154,8 +154,8 @@ permissions:
   contents: read
 
 steps:
-  - uses: actions/checkout@v4
-  - uses: azure/login@v2
+  - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+  - uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2
     with:
       client-id: ${{ vars.AZURE_CLIENT_ID }}
       tenant-id: ${{ vars.AZURE_TENANT_ID }}
