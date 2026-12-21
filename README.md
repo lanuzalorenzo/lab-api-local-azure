@@ -56,7 +56,7 @@ Resumen; el detalle con pruebas y límites está en [`docs/capacidades.md`](docs
 | Validación JWT y autorización por usuario | Parcial: la criptografía requiere un token real; el doble de pruebas no la cubre |
 | BOLA/IDOR, *mass assignment*, CORS, *rate limit* y límites | Validado (CI) |
 | Aviso de secretos antes del commit (hook local) | Parcial: opt-in por clon |
-| Acciones de terceros fijadas a SHA completo | Validado (CI, 2026-12-21): 27 referencias con 0 hallazgos; paso del job `build-and-test` en el run [50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) |
+| Acciones de terceros fijadas a SHA completo | Validado (CI, 2026-12-21): 29 referencias con 0 hallazgos; paso del job `build-and-test` en el run [50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) |
 | Contrato de error único (`400`, `404`, `500`) sin fugas en el `500` | Validado (CI) |
 | Arquitectura por capas verificada con pruebas | Validado (CI) |
 | Outbox transaccional y consumidor idempotente | Validado (CI, local) |
@@ -82,7 +82,7 @@ lab-api-local-azure/
 ├── infra/                      # Bicep: VNet, NSG, Key Vault, App Service, PE
 ├── docs/                       # Referencia, capacidades, ADR y diseños
 ├── docker-compose.yml          # Arranque local con compose
-└── .github/workflows/          # Pipeline DevSecOps
+└── .github/workflows/          # Pipeline DevSecOps y formato de commits
 ```
 
 ## Puesta en marcha
@@ -134,9 +134,9 @@ Cuatro suites (dominio y handlers, arquitectura, infraestructura sobre SQLite e 
 ### Hook local de secretos
 
 El pipeline escanea el historial completo en cada push a `main` y en cada pull
-request, pero ese aviso llega después del commit. El repositorio incluye un hook
-`pre-commit` que pasa Gitleaks sobre lo preparado y aborta el commit si Gitleaks
-falla:
+request, pero ese aviso llega después del commit. El repositorio incluye dos hooks: `pre-commit` pasa Gitleaks sobre lo preparado y
+aborta el commit si Gitleaks falla, y `commit-msg` exige el formato
+`type(scope): imperative summary in English`:
 
 ```bash
 scripts/install-git-hooks.sh
@@ -260,7 +260,7 @@ La política de dependencias, los plazos por severidad y el estado del primer lo
 - El outbox es *at-least-once*: la garantía efectiva depende de la idempotencia del consumidor, que sí está probada.
 - Sin microservicios, sin scopes/roles aplicados endpoint a endpoint y sin WAF/API Management desplegado (APIM tiene plantilla y runbook opt-in, todavía sin desplegar).
 - Con una prueba puntual de carga, sin caos ni prueba de resistencia; la capa de pago de la plantilla Bicep no se ha desplegado y su validación es estática.
-- La gobernanza de `main` se apoya en PR y siete checks, sin revisor humano; el detalle está en [`docs/repo-governance.md`](docs/repo-governance.md).
+- La gobernanza de `main` se apoya en PR y ocho checks, sin revisor humano; el detalle está en [`docs/repo-governance.md`](docs/repo-governance.md).
 
 Estas limitaciones son deliberadas y se declaran para no confundir un laboratorio con un sistema productivo.
 
