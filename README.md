@@ -56,7 +56,7 @@ Resumen; el detalle con pruebas y límites está en [`docs/capacidades.md`](docs
 | Validación JWT y autorización por usuario | Parcial: la criptografía requiere un token real; el doble de pruebas no la cubre |
 | BOLA/IDOR, *mass assignment*, CORS, *rate limit* y límites | Validado (CI) |
 | Aviso de secretos antes del commit (hook local) | Parcial: opt-in por clon |
-| Acciones de terceros fijadas a SHA completo | Parcial: auditoría local sin hallazgos; primera ejecución en CI pendiente |
+| Acciones de terceros fijadas a SHA completo | Validado (CI, 2026-12-21): 27 referencias con 0 hallazgos; paso del job `build-and-test` en el run [50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) |
 | Contrato de error único (`400`, `404`, `500`) sin fugas en el `500` | Validado (CI) |
 | Arquitectura por capas verificada con pruebas | Validado (CI) |
 | Outbox transaccional y consumidor idempotente | Validado (CI, local) |
@@ -198,7 +198,7 @@ La API valida `issuer`, `audience`, `lifetime` y firma. La autorización granula
 
 Los resultados SARIF se publican en la pestaña **Security → Code scanning**. La pipeline completa finalizó en verde el **2026-10-19** (run `39243360276`) con las entonces 10 pruebas de integración; la suite actual amplía esa cobertura.
 
-El job de compilación ejecuta además `scripts/check-workflow-pins.py`: toda acción de terceros debe estar fijada a un SHA completo de 40 hex; las acciones propias de `core` van por etiqueta de versión. Un hallazgo tumba el job antes de compilar. En local, la auditoría del 2026-12-21 no tuvo hallazgos; la primera ejecución en CI está pendiente.
+El job de compilación ejecuta además `scripts/check-workflow-pins.py`: toda acción de terceros debe estar fijada a un SHA completo de 40 hex; las acciones propias de `core` van por etiqueta de versión. Un hallazgo tumba el job antes de compilar. En local, la auditoría del 2026-12-21 no tuvo hallazgos y en CI pasó como paso del run [50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) de la [PR #106](https://github.com/lanuzalorenzo/lab-api-local-azure/pull/106), con los siete checks obligatorios en verde.
 
 La política de dependencias, los plazos por severidad y el estado del primer lote agrupado están en [`docs/dependencias.md`](docs/dependencias.md).
 
