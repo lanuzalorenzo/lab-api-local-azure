@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
 using EcommerceApi.Application.Abstractions;
 using EcommerceApi.Application.OrderProcessing;
 using EcommerceApi.Application.Orders;
@@ -127,6 +128,35 @@ builder.Services.PostConfigure<JwtBearerOptions>(
         validation.ValidateAudience = true;
         validation.ValidateLifetime = true;
     });
+// Testing-only key source for local integration tests and the authenticated
+// DAST job: the host still uses the real JwtBearer pipeline (RS256 allowlist,
+// signature, issuer, audience and lifetime checks) but verifies tokens with an
+// ephemeral local RSA public key instead of downloading Entra ID JWKS.
+if (builder.Environment.IsEnvironment("Testing"))
+{
+    var testingJwt = builder.Configuration
+        .GetSection(TestingJwtOptions.SectionName)
+        .Get<TestingJwtOptions>();
+    if (!string.IsNullOrWhiteSpace(testingJwt?.PublicKeyPem))
+    {
+        builder.Services.PostConfigure<JwtBearerOptions>(
+            JwtBearerDefaults.AuthenticationScheme,
+            options =>
+            {
+                options.Authority = string.Empty;
+                options.MetadataAddress = string.Empty;
+                options.RequireHttpsMetadata = false;
+                options.ConfigurationManager = null;
+                var rsa = RSA.Create();
+                rsa.ImportFromPem(testingJwt.PublicKeyPem);
+                var signingKey = new RsaSecurityKey(rsa);
+                var validation = options.TokenValidationParameters;
+                validation.IssuerSigningKey = signingKey;
+                validation.IssuerSigningKeys = [signingKey];
+                validation.ValidateIssuerSigningKey = true;
+            });
+    }
+}
 // App roles from Entra ID travel in the "roles" claim, which the JWT bearer
 // handler maps to ClaimTypes.Role. Permission policies read that claim type.
 builder.Services.AddPermissionPolicies(options => options.ClaimType = ClaimTypes.Role);
@@ -160,11 +190,13 @@ if (app.Environment.IsDevelopment())
 
 // Headers first: the exception handler clears them when it writes a response, and
 // the middleware re-applies them before the response starts. The policy denies
-// everything: this API returns JSON and loads nothing.
+// everything: this API returns JSON, SSE or MCP streams and is not embedded.
+// Cross-Origin-Resource-Policy keeps other origins from loading its responses.
 var securityHeaders = new SecurityHeadersOptions
 {
     Csp = ContentSecurityPolicy.DenyAll(),
 };
+securityHeaders.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
 app.UseSecurityHeaders(securityHeaders);
 app.UseApiProblemDetails();
 app.UseApiTransportSecurity(app.Environment);

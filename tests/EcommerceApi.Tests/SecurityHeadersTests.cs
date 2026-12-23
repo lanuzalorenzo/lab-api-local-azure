@@ -27,5 +27,8 @@ public sealed class SecurityHeadersTests : IClassFixture<ApiFactory>
         Assert.Equal(
             "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
             response.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal(
+            "same-origin",
+            response.Headers.GetValues("Cross-Origin-Resource-Policy").Single());
     }
 }

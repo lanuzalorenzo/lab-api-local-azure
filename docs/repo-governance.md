@@ -3,7 +3,7 @@
 Una rama principal sin reglas es una puerta sin cerradura: cualquiera con permiso de escritura entra, y el historial se puede reescribir. Este documento describe las cerraduras que GitHub aplica en `main`, cómo se comprobó que cierran y qué queda fuera de su alcance.
 
 > **Estado:** Validado (ruleset activo, PR y ocho checks obligatorios) · Parcial (sin revisor humano).
-> **Última revisión:** 2026-12-21.
+> **Última revisión:** 2026-12-23.
 > **Evidencia:** ruleset `main`; [PR #12](https://github.com/lanuzalorenzo/lab-api-local-azure/pull/12) y [run 40887287486](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/40887287486) (2026-10-29); rechazo de push directo y de push forzado comprobado el 2026-11-04 ([PR #34](https://github.com/lanuzalorenzo/lab-api-local-azure/pull/34)).
 
 ## 1. Estado actual
@@ -36,6 +36,8 @@ Los ocho checks exigidos son:
 El séptimo solo se ejecuta en pull requests; por eso el requisito se evalúa ahí y no
 en los push a `main`, donde aparece como `skipped`. `Commit format` se ejecuta en
 cada pull request y en cada push a `main` mediante `.github/workflows/commit-format.yml`.
+
+Existe también `.github/workflows/dast.yml`, que ejecuta el baseline DAST autenticado con ZAP fijado por digest. No está entre los ocho checks obligatorios ni tiene aún run de CI; su ejecución local del 2026-12-23 terminó con 0 FAIL y 0 WARN.
 
 ## 2. Flujo
 

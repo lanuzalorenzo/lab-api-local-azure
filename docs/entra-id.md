@@ -105,6 +105,8 @@ El paquete activa firma, emisor, audiencia y vigencia, y falla al arrancar si el
 
 La firma se comprueba con las claves públicas (JWKS) del documento de metadatos de la autoridad configurada.
 
+En el entorno `Testing`, `TestingJwt:PublicKeyPem` sustituye solo la fuente de clave: desactiva la descarga de metadatos, importa la clave pública RSA efímera y la asigna a `TokenValidationParameters`, manteniendo activas la allowlist `RS256`, firma, emisor, audiencia y vigencia. El bloque está condicionado a `builder.Environment.IsEnvironment("Testing")`; la prueba `Production_IgnoresTestingJwtKeyOverride` confirma que en `Production` la variable se ignora y la autoridad sigue configurada. El DAST autenticado usa esta vía para arrancar la API en `Testing` sin tenant ni red.
+
 La suite `tests/EcommerceApi.Tests/JwtBearerTests.cs` se ejecuta en local contra el mismo pipeline de `JwtBearer` con un emisor RSA local de clave generada para RS256 y el `LocalJwtIssuer` de `LL.Security` para el caso HS256 rechazado; la suite JWT previa a este lote se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)) y valida firma, emisor, audiencia y vigencia. La allowlist `RS256`, el rechazo de `alg:none`, HS256 y `alg` manipulado, y la matriz de scopes/roles en `scp` o `roles` se añadieron después y solo se han ejecutado en local, sin depender de la red ni de JWKS; ese lote está pendiente de CI. Esa prueba no sustituye la validación contra Entra ID ni la descarga de JWKS; para el tenant real está [`azure-ad-tests.md`](azure-ad-tests.md).
 
 Orden del pipeline:

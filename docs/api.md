@@ -355,7 +355,8 @@ Se validó el 2026-11-12: 16 384 bytes pasan y 17 408 devuelven `413`.
 - `GET /health` es anónimo y devuelve `200` con el texto `Healthy`
   (`LL.Hosting`, `MapApiHealthChecks`).
 - Cabeceras de seguridad en todas las respuestas: `X-Content-Type-Options`,
-  `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`
+  `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` y
+  `Cross-Origin-Resource-Policy: same-origin`
   (`LL.Security`, `UseSecurityHeaders`). La misma llamada apaga `Server` en
   Kestrel, así que las respuestas servidas por Kestrel no identifican el
   servidor web.

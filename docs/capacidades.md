@@ -1,6 +1,6 @@
 # Capacidades y evidencia
 
-> **Estado:** Parcial (2026-12-23). Matriz normalizada a los cinco estados del workspace, con el alcance entre paréntesis cuando importa (`CI`, `local`, `documento`). Queda por comprobar la validación JWT contra un tenant real, el hook de secretos opt-in, el despliegue de Service Bus y la capa de pago —red privada, Key Vault y observabilidad—, que sigue en Diseño. El paso que audita las acciones fijadas a SHA está validado en local y en CI. El despliegue de la red y de la API en la capa gratuita se registra en la evidencia de la Fase 1; se retiró el 2026-11-28.
+> **Estado:** Parcial (2026-12-23). Matriz normalizada a los cinco estados del workspace, con el alcance entre paréntesis cuando importa (`CI`, `local`, `documento`). Queda por comprobar la validación JWT contra un tenant real, el escaneo DAST activo y con tenant real/JWKS, el hook de secretos opt-in, el despliegue de Service Bus y la capa de pago —red privada, Key Vault y observabilidad—, que sigue en Diseño. El paso que audita las acciones fijadas a SHA está validado en local y en CI; el baseline DAST autenticado con 9 operaciones está validado en local el 2026-12-23, sin CI todavía. El despliegue de la red y de la API en la capa gratuita se registra en la evidencia de la Fase 1; se retiró el 2026-11-28.
 > **Ámbito:** qué puede afirmarse sobre este repositorio, con qué se comprueba y qué queda fuera.
 > **Evidencia:** `dotnet test`, `.github/workflows/devsecops-ci.yml`, `infra/main.bicep`, `scripts/check-infra-names.py`, `scripts/check-workflow-pins.py` y `docs/`.
 > **Relacionada con:** [Referencia de la API](api.md), [resumen de estado](../README.md#estado-de-seguridad), [capas gratuitas y de pago](plataforma-gratis-y-pago.md), [ADR](adr/README.md).
@@ -26,7 +26,14 @@ bicep build infra/aks.bicep --outfile /tmp/aks.json
 bicep build infra/sentinel.bicep --outfile /tmp/sentinel.json
 python3 scripts/check-infra-names.py infra
 python3 scripts/check-workflow-pins.py .github/workflows
+python3 tests/dast/check_contract.py
 gitleaks detect --source . --redact --verbose --exit-code 2
+```
+
+El DAST autenticado se ejecuta aparte, con Docker y la imagen de ZAP fijada por digest:
+
+```bash
+DAST_OUTPUT_DIR="$PWD/dast-artifacts" bash scripts/run-dast-authenticated.sh
 ```
 
 Resultado observado el 2026-12-23:
@@ -36,8 +43,8 @@ Resultado observado el 2026-12-23:
 | `EcommerceApi.UnitTests` | 53 | Invariantes de dominio y handlers de aplicación |
 | `EcommerceApi.Architecture.Tests` | 7 | Regla de dependencias entre capas |
 | `EcommerceApi.Infrastructure.Tests` | 13 | SQLite, outbox, rollback, consultas, dispatcher y registro |
-| `EcommerceApi.Tests` | 74 | Contrato HTTP, JWT RS256 con emisor local y clave RSA generada, scopes y roles por endpoint, BOLA, CORS, *rate limit*, errores, composición y observabilidad |
-| **Total** | **147** | Sin umbral de cobertura configurado |
+| `EcommerceApi.Tests` | 75 | Contrato HTTP, JWT RS256 con emisor local y clave RSA generada, scopes y roles por endpoint, BOLA, CORS, *rate limit*, errores, composición y observabilidad |
+| **Total** | **148** | Sin umbral de cobertura configurado |
 
 Los recuentos cambian con el código: si actualizas la matriz, ejecuta la
 verificación y ajusta la tabla en el mismo lote.
@@ -54,7 +61,8 @@ verificación y ajusta la tabla en el mismo lote.
 | Paginación por cursor (*keyset*) con límites y filtro temporal | `OrderQuery`, `SqliteOrderReadModel` | `GetOrders_WithLimit_ReturnsCursorAndNextPage` | Validado (CI) |
 | Contrato de error único (`400`, `404`, `500`) | `LL.Hosting` (`AddApiProblemDetails`), controladores y `DomainExceptionHandler` | `ErrorContractTests` (4 casos) | Validado (CI) |
 | CORS con denegación por defecto | `LL.Security` (`AddDenyByDefaultCors`) | `AllowedOrigin_ReceivesCorsHeader`, `UnknownOrigin_DoesNotReceiveCorsHeader` | Validado (CI) |
-| Cabeceras de seguridad y política de contenido restrictiva | `LL.Security` (`UseSecurityHeaders` con `ContentSecurityPolicy.DenyAll`) | `SecurityHeadersTests` | Validado (CI) |
+| Cabeceras de seguridad y política de contenido restrictiva | `LL.Security` (`UseSecurityHeaders` con `ContentSecurityPolicy.DenyAll`) y `SecurityHeadersOptions.Headers` con `Cross-Origin-Resource-Policy: same-origin` | `SecurityHeadersTests` (CSP y CORP) | Parcial (CI para las cabeceras previas; CORP local, pendiente de CI) |
+| DAST autenticado (baseline ZAP) | `tests/dast/`, `scripts/run-dast-authenticated.sh` y `.github/workflows/dast.yml` | `check_contract.py`, `check_auth_matrix.py` (25 comprobaciones), ZAP `zap-api-scan.py -S` con imagen fijada por digest y `check_zap_coverage.py` (9/9 operaciones `2xx`) | Parcial (local, 2026-12-23): 0 FAIL, 0 WARN y 1 INFO justificado; escaneo activo, tenant real/JWKS y CI pendientes |
 | Rate limit global de 120 req/min por IP | `LL.Security` (`AddRemoteIpRateLimiting`; [ADR-0007](adr/0007-rate-limiting.md)) | `ExceedingGlobalLimit_ReturnsTooManyRequests`; carga con k6 en el portfolio | Parcial (local, sin SLO) |
 | Salud anónima en `/health` | `LL.Hosting` (`MapApiHealthChecks`) | `Health_IsAnonymous_ReturnsHealthy` | Validado (CI) |
 | Controles compartidos con versión fijada: `LL.Hosting` `0.1.0`, `LL.Observabilidad` `0.1.1` y `LL.Security` `0.4.0` | [`Directory.Packages.props`](../Directory.Packages.props), [`NuGet.config`](../NuGet.config) | `dotnet restore` desde GitHub Packages en CI | Validado (CI) |
@@ -75,7 +83,7 @@ El contrato completo, incluido el formato de error, está en
 | DTOs de entrada contra *mass assignment* | `Models/Create*Request.cs` | Revisión de código; `Id` no es asignable | Validado (CI) |
 | Sin cabecera `Server` (huella del servidor web) | `LL.Security`, dentro de `UseSecurityHeaders` | `ServerHeaderTests` fija la opción; job `container-security`: `scripts/check-server-header.sh` contra el contenedor | Validado (CI, 2026-11-09) |
 | Escaneo de secretos sobre historial completo | Acción `gitleaks` de [`core`](https://github.com/lanuzalorenzo/core), en el job `secret-scanning` de `.github/workflows/devsecops-ci.yml` | Ejecución en GitHub Actions | Validado (CI) |
-| Acciones de terceros fijadas a SHA completo | `.github/workflows/*.yml` y `scripts/check-workflow-pins.py` | Paso del job `build-and-test`; 29 referencias, 20 por SHA, 9 propias por etiqueta y 0 hallazgos en local y en el [run 50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) (2026-12-21) | Validado (CI) |
+| Acciones de terceros fijadas a SHA completo | `.github/workflows/*.yml` y `scripts/check-workflow-pins.py` | Paso del job `build-and-test`; comprobación local del 2026-12-23 con 31 referencias, 22 por SHA, 9 propias y 0 hallazgos (incluye `dast.yml`); en CI, 29 referencias en el [run 50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) (2026-12-21) | Validado (CI; local actualizado) |
 | Aviso de secretos antes del commit (hook local) | `scripts/hooks/pre-commit` | `scripts/install-git-hooks.sh --check` (instalación y versión) y `gitleaks git --staged` sobre un cambio preparado | Parcial: opt-in por clon, no lo impone la plataforma |
 | SAST con CodeQL (`security-extended`) | Workflow, job `sast` | Ejecución en GitHub Actions | Validado (CI) |
 | SCA con Trivy, bloqueante en `CRITICAL`/`HIGH` | Workflow, job `sca` | Ejecución en GitHub Actions | Validado (CI) |
@@ -160,6 +168,7 @@ Lista deliberada. Sirve para no arrastrar afirmaciones que el código no sostien
 | OIDC de CI a Azure activo | Hay un workflow de CI, no de despliegue |
 | Alta disponibilidad, SLA o tráfico elevado | SQLite, una instancia y solo una prueba puntual de carga, no tráfico elevado |
 | Cobertura de pruebas medida | `coverlet` está disponible, pero no hay umbral ni informe en CI |
+| DAST activo y pentest de producción | El baseline ZAP autenticado se ejecuta en local con tokens RS256 sintéticos en `Testing`; no lanza escaneo activo, no valida JWKS reales ni sustituye una prueba de penetración |
 | Validación de dominio ejercitada por HTTP | `DataAnnotations` y la deduplicación del caso de uso la cubren antes; `DomainExceptionHandler` actúa como red de seguridad y no tiene prueba de integración |
 
 ## 4. Cómo formular una afirmación defendible
@@ -169,7 +178,7 @@ Lista deliberada. Sirve para no arrastrar afirmaciones que el código no sostien
 | «Implementé microservicios con Service Bus» | «Implementé un monolito modular con outbox transaccional sobre SQLite, reintentos y *dead-letter*, y un consumidor idempotente; el adaptador de Service Bus está escrito y no desplegado» |
 | «Arquitectura en Azure» | «Desplegué la red de la plantilla Bicep y ejecuté la API en Container Apps; la capa privada —Key Vault, Private Endpoints, App Service— sigue en Diseño» |
 | «Clean Architecture» | «Arquitectura por capas con inversión de dependencias, verificada con pruebas que fallan si se rompe la dirección» |
-| «Alta cobertura de tests» | «147 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP, incluida la validación JWT RS256 con emisor local y la autorización por scopes y roles; sin umbral de cobertura» |
+| «Alta cobertura de tests» | «148 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP, incluida la validación JWT RS256 con emisor local y la autorización por scopes y roles; sin umbral de cobertura» |
 | «API segura» | «Validación JWT con `JwtBearer` y allowlist RS256, autorización por propietario con `404` anti-enumeración, scopes y roles por endpoint (`catalog.read`, `catalog.write`, `orders.read`, `orders.write`, `mcp.read`), CORS denegado por defecto y *rate limiting* de laboratorio» |
 
 La forma general: **verbo + artefacto + límite**. Si falta el límite, la frase

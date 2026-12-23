@@ -193,6 +193,23 @@ public sealed class JwtBearerTests
     }
 
     [Fact]
+    public void Production_IgnoresTestingJwtKeyOverride()
+    {
+        using var issuer = new TestRsaJwtIssuer(Issuer, Audience);
+        using var factory = new ProductionJwtApiFactory(issuer.PublicKeyPem);
+
+        var options = factory.Services
+            .GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+            .Get(JwtBearerDefaults.AuthenticationScheme);
+
+        Assert.Equal(Issuer, options.Authority);
+        Assert.NotEmpty(options.MetadataAddress);
+        Assert.True(options.RequireHttpsMetadata);
+        Assert.NotNull(options.ConfigurationManager);
+        Assert.Null(options.TokenValidationParameters.IssuerSigningKey);
+    }
+
+    [Fact]
     public async Task GetProducts_WithValidTokenWithoutScope_ReturnsForbidden()
     {
         using var issuer = new TestRsaJwtIssuer(Issuer, Audience);
@@ -542,29 +559,52 @@ internal sealed class JwtApiFactory : WebApplicationFactory<Program>
                 ["Cors:AllowedOrigins:0"] = "https://frontend.test",
                 ["Storage:ConnectionString"] = $"Data Source={_databasePath};Pooling=False",
                 ["Publisher:Mode"] = "Log",
-                ["OrderEvents:HeartbeatInterval"] = "00:00:02"
+                ["OrderEvents:HeartbeatInterval"] = "00:00:02",
+                ["TestingJwt:PublicKeyPem"] = _issuer.PublicKeyPem
             });
         });
+        builder.UseSetting("TestingJwt:PublicKeyPem", _issuer.PublicKeyPem);
+    }
 
-        builder.ConfigureTestServices(services =>
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+
+        foreach (var suffix in new[] { "", "-wal", "-shm" })
         {
-            // Keep Program's hardened bearer options (including ValidAlgorithms =
-            // RS256) and replace only the key source and metadata download with the
-            // local RSA public key, so no tenant or JWKS fetch is needed.
-            services.PostConfigure<JwtBearerOptions>(
-                JwtBearerDefaults.AuthenticationScheme,
-                options =>
-                {
-                    options.Authority = string.Empty;
-                    options.MetadataAddress = string.Empty;
-                    options.RequireHttpsMetadata = false;
-                    options.ConfigurationManager = null;
-                    var validation = options.TokenValidationParameters;
-                    validation.IssuerSigningKey = _issuer.PublicKey;
-                    validation.IssuerSigningKeys = [_issuer.PublicKey];
-                    validation.ValidateIssuerSigningKey = true;
-                });
-        });
+            var path = _databasePath + suffix;
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+}
+
+internal sealed class ProductionJwtApiFactory : WebApplicationFactory<Program>
+{
+    private readonly string _publicKeyPem;
+    private readonly string _databasePath =
+        Path.Combine(
+            Path.GetTempPath(),
+            $"ecommerce-api-production-tests-{Guid.NewGuid():N}.db");
+
+    public ProductionJwtApiFactory(string publicKeyPem)
+    {
+        _publicKeyPem = publicKeyPem;
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Production");
+        builder.UseSetting("AzureAd:TenantId", "00000000-0000-0000-0000-000000000000");
+        builder.UseSetting("AzureAd:ClientId", "11111111-1111-1111-1111-111111111111");
+        builder.UseSetting("AzureAd:Audience", "api://11111111-1111-1111-1111-111111111111");
+        builder.UseSetting("AzureAd:Authority", "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0");
+        builder.UseSetting("TestingJwt:PublicKeyPem", _publicKeyPem);
+        builder.UseSetting("Storage:ConnectionString", $"Data Source={_databasePath};Pooling=False");
+        builder.UseSetting("Publisher:Mode", "Log");
+        builder.UseSetting("OrderEvents:HeartbeatInterval", "00:00:02");
     }
 
     protected override void Dispose(bool disposing)

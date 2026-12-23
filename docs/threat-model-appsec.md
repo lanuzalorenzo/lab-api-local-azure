@@ -123,8 +123,8 @@ negocio y `/mcp` (`catalog.read`, `catalog.write`, `orders.read`,
 `orders.write`, `mcp.read`), DTOs de entrada contra
 *mass assignment*, CORS denegado por defecto, *rate limit* global por IP, límite de
 cuerpo en escrituras, `ProblemDetails` sin detalles internos en el `500`,
-cabeceras de seguridad, Swagger solo en `Development`, contenedor no-root y
-pruebas de integración de autenticación, validación y BOLA.
+cabeceras de seguridad con `Cross-Origin-Resource-Policy: same-origin`, Swagger solo en `Development`, contenedor no-root y
+pruebas de integración de autenticación, validación y BOLA. El baseline DAST autenticado con ZAP recorre las 9 operaciones del contrato con tokens `RS256` sintéticos en `Testing` (0 FAIL, 0 WARN y 1 INFO justificado); el escaneo activo, el tenant real/JWKS y el CI de ese lote quedan pendientes.
 
 En profundidad: invariantes de dominio que impiden persistir estados
 inconsistentes, importes en céntimos, paginación por cursor, outbox transaccional
@@ -140,6 +140,7 @@ y consumidor idempotente por `messageId`.
 6. **Sin SLO ni calibración**: el límite se probó bajo carga (10 y 50 peticiones/s), pero 120/min no se ha calibrado contra latencia ni coste por endpoint. El `413` del cuerpo de 16 KB se validó en local el 2026-11-12; el SLO sigue pendiente.
 7. **Client credentials**: el claim `sub` identifica a la aplicación, no a una persona; las pruebas de usuario final requieren flujos delegados.
 8. **Sin identidad de agente ni presupuesto**: si un agente ejecuta cambios de cloud con la credencial de una persona, su radio de impacto es la suscripción entera y nada lo frena. Hoy no hay suscripción; el diseño de §4 no está aplicado.
+9. **DAST solo baseline local**: el escaneo ZAP autenticado usa contrato OpenAPI y tokens sintéticos en `Testing`; no se ejecutó escaneo activo ni contra un tenant real.
 
 ## 8. Verificación en CI
 
@@ -154,6 +155,8 @@ El pipeline `.github/workflows/devsecops-ci.yml` ejecuta:
 7. **Acciones fijadas** con `scripts/check-workflow-pins.py` en el job `build-and-test`; exige SHA completo para acciones de terceros. En local no tuvo hallazgos y en CI pasó en el [run 50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) (2026-12-21).
 
 Los resultados se publican como SARIF en GitHub Security.
+
+El workflow `.github/workflows/dast.yml` ejecuta el baseline DAST autenticado con `scripts/run-dast-authenticated.sh` y ZAP fijado por digest. Se validó en local el 2026-12-23 con 0 FAIL y 0 WARN; todavía no tiene run de CI ni es check obligatorio.
 
 El workflow `.github/workflows/container-publish.yml` publica la imagen, genera el SBOM CycloneDX de ese mismo digest y lo adjunta a la ejecución. No evalúa vulnerabilidades: es el inventario de lo que contiene la imagen. La firma y la atestación se validaron en el run [43314295991](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/43314295991): `cosign verify` y `cosign verify-attestation` en verde contra el digest publicado.
 
