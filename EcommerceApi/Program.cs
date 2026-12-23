@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Threading.RateLimiting;
 using EcommerceApi.Application.Abstractions;
 using EcommerceApi.Application.OrderProcessing;
 using EcommerceApi.Application.Orders;
@@ -16,6 +18,7 @@ using LL.Hosting;
 using LL.Observabilidad;
 using LL.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -105,6 +108,24 @@ builder.Services.AddOrderProcessing();
 // rate limiting, security headers, ProblemDetails, HTTPS/HSTS and health checks.
 builder.Services.AddDenyByDefaultCors(builder.Configuration);
 builder.Services.AddRemoteIpRateLimiting();
+// LL.Security 0.4.0 sets the 429 and the global limiter but does not add a
+// Retry-After header. Post-configure the limiter options to keep the empty body
+// and write the fixed window's remaining time as delta-seconds.
+builder.Services.PostConfigure<RateLimiterOptions>(options =>
+{
+    options.OnRejected = (context, _) =>
+    {
+        context.HttpContext.Response.StatusCode = options.RejectionStatusCode;
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out TimeSpan retryAfter))
+        {
+            var seconds = Math.Clamp((int)Math.Ceiling(retryAfter.TotalSeconds), 1, 60);
+            context.HttpContext.Response.Headers.RetryAfter =
+                seconds.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return ValueTask.CompletedTask;
+    };
+});
 builder.Services.AddHardenedJwtBearer(options =>
 {
     var azureAdOptions = builder.Configuration

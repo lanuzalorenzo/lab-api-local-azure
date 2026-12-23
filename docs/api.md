@@ -1,6 +1,6 @@
 # Referencia de la API
 
-> **Estado:** Parcial (2026-12-23): contrato HTTP verificado el 2026-10-29 contra `main`; el `413` del límite de 16 KB se validó el 2026-11-12 en catálogo y el 2026-12-23 en pedidos, los límites de rate limit se revisaron el 2026-11-05 y el flujo SSE y las tools MCP tienen pruebas de integración locales. El 2026-12-23 la API pasó a exigir permisos exactos por endpoint (`catalog.read`, `catalog.write`, `orders.read`, `orders.write` y `mcp.read`) en `scp` o `roles`, y a aceptar solo `RS256`; ambas cosas están probadas en local con el pipeline real de `JwtBearer`, pendientes de CI. La suite JWT previa a este lote se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). Evidencia: [`OrdersEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/OrdersEndpointsTests.cs), [`ProductsEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/ProductsEndpointsTests.cs), [`RequestBodyLimitTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/RequestBodyLimitTests.cs), [`JwtBearerTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/JwtBearerTests.cs), [`OrderEventsEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/OrderEventsEndpointsTests.cs), [`McpToolsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/McpToolsTests.cs) y [`ErrorContractTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/ErrorContractTests.cs).
+> **Estado:** Parcial (2026-12-23): contrato HTTP verificado el 2026-10-29 contra `main`; el `413` del límite de 16 KB se validó el 2026-11-12 en catálogo y el 2026-12-23 en pedidos, el rate limit añadió `Retry-After`, cuerpo vacío y SLO local medido el 2026-12-23 con `RateLimitTests`, pendiente de CI, y el flujo SSE y las tools MCP tienen pruebas de integración locales. El 2026-12-23 la API pasó a exigir permisos exactos por endpoint (`catalog.read`, `catalog.write`, `orders.read`, `orders.write` y `mcp.read`) en `scp` o `roles`, y a aceptar solo `RS256`; ambas cosas están probadas en local con el pipeline real de `JwtBearer`, pendientes de CI. La suite JWT previa a este lote se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). Evidencia: [`OrdersEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/OrdersEndpointsTests.cs), [`ProductsEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/ProductsEndpointsTests.cs), [`RequestBodyLimitTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/RequestBodyLimitTests.cs), [`JwtBearerTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/JwtBearerTests.cs), [`OrderEventsEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/OrderEventsEndpointsTests.cs), [`McpToolsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/McpToolsTests.cs) y [`ErrorContractTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/ErrorContractTests.cs).
 > **Ámbito:** contrato HTTP de `EcommerceApi` (endpoints, autenticación, cuerpos, errores y límites).
 > **Evidencia:** `EcommerceApi/Controllers`, `EcommerceApi/Models`, `EcommerceApi.Application` y `tests/EcommerceApi.Tests`.
 > **Relacionada con:** [Persistencia y paginación](persistence.md), [Entra ID](entra-id.md), [ADR-0005](adr/0005-observabilidad.md) y [ADR-0007](adr/0007-rate-limiting.md).
@@ -132,6 +132,8 @@ GET servidor → cliente: `GET /mcp` responde `405` aunque la petición lleve to
 
 El `429` es global: cualquier ruta puede devolverlo al superar 120 peticiones por
 minuto e IP, incluido `/health`, que también consume cuota ([ADR-0007](adr/0007-rate-limiting.md)).
+El rechazo incluye `Retry-After` en segundos (1–60) y cuerpo vacío; el SLO local
+de latencia y ausencia de `5xx` está en ADR-0007 y su medición del 2026-12-23.
 
 ## 4. Contratos
 
@@ -241,7 +243,7 @@ límite de cuerpo y se escribe como ProblemDetails.
 | `403` | Autenticado sin el permiso exacto del endpoint (`catalog.read`, `catalog.write`, `orders.read`, `orders.write` o `mcp.read`) | Vacío | No |
 | `404` | Recurso inexistente o pedido de otro usuario | `ProblemDetails` con `detail` | Sí |
 | `413` | Cuerpo mayor de 16 KB en `POST` | [`ProblemDetails` con `detail` en catálogo](https://github.com/lanuzalorenzo/portfolio-ciberseguridad-lorenzo/blob/main/laboratorio-final/evidencias/2026-11-12-11-api-body-limit/artefactos/17kb-body.json) y [en pedidos](https://github.com/lanuzalorenzo/portfolio-ciberseguridad-lorenzo/blob/main/laboratorio-final/evidencias/2026-12-23-11-api-orders-limits/artefactos/17kb-body.json) | Sí |
-| `429` | Más de 120 peticiones por minuto y IP | Vacío, sin `Retry-After` | No |
+| `429` | Más de 120 peticiones por minuto y IP | Vacío + `Retry-After` en segundos | No |
 | `500` | Excepción no controlada | `ProblemDetails` sin `detail` ni traza | Sí |
 
 Los títulos son estables y se pueden usar para ramificar: `Invalid request` en los
@@ -339,12 +341,13 @@ Regla para el cliente: leer `detail` si existe; en un `500`, conservar el
 | Longitud de nombre de producto | 100 | `Product.NameMaxLength` |
 | Precio y stock | 0 a 1.000.000 | `Product.MaxPrice`, `Product.MaxStock` |
 
-El rate limit es un control de laboratorio por IP; detrás de un proxy inverso
-todas las peticiones pueden compartir la misma IP de origen. La decisión y su
-criterio de revisión están en [ADR-0007](adr/0007-rate-limiting.md): en una prueba
-de carga de 50 s sobre `GET /health`, con un cliente, se mantienen 119 aceptadas
-por ventana (120 menos la sonda de salud), sin `5xx`, aunque el valor no está
-calibrado contra un SLO. El límite de cuerpo lo aplica Kestrel: `TestServer` no lo
+El rate limit es un control de laboratorio por IP; el `429` incluye `Retry-After`
+en segundos y cuerpo vacío. El SLO local se midió el 2026-12-23 en [ADR-0007](adr/0007-rate-limiting.md):
+en pruebas de carga de 50 s sobre `GET /health`, con un cliente, se mantienen 120
+aceptadas por ventana, sin `5xx`, y todos los `429` llevan `Retry-After` válido;
+el umbral de 120/min sigue sin calibrar contra el coste real por endpoint ni un
+SLO de producción. Detrás de un proxy inverso todas las peticiones pueden
+compartir la misma IP de origen. El límite de cuerpo lo aplica Kestrel: `TestServer` no lo
 reproduce, así que `RequestBodyLimitTests` arranca Kestrel en proceso y comprueba
 `POST /api/orders` con 16 384 bytes (`201`) y 17 408 (`413`). Además de esa prueba
 automática, se validó en local el 2026-11-12 en `POST /api/products` y el

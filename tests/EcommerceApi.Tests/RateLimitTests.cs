@@ -22,5 +22,10 @@ public sealed class RateLimitTests
         }
 
         Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.True(response.Headers.TryGetValues("Retry-After", out var values));
+        var retryAfter = Assert.Single(values);
+        Assert.True(int.TryParse(retryAfter, out var seconds));
+        Assert.InRange(seconds, 1, 60);
+        Assert.Empty(await response.Content.ReadAsByteArrayAsync());
     }
 }
