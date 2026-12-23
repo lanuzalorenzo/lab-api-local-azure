@@ -159,6 +159,21 @@ public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task GetOrderById_WithUnknownId_ReturnsNotFound()
+    {
+        using var client = CreateClient($"unknown-order-{Guid.NewGuid():N}", ReadScopes);
+
+        var response = await client.GetAsync("/api/orders/999999");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(404, payload.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal("Not found", payload.RootElement.GetProperty("title").GetString());
+        Assert.Contains("999999", payload.RootElement.GetProperty("detail").GetString());
+    }
+
+    [Fact]
     public async Task GetOrders_WithFromNotEarlierThanTo_ReturnsBadRequest()
     {
         using var client = CreateClient($"invalid-range-{Guid.NewGuid():N}", ReadScopes);

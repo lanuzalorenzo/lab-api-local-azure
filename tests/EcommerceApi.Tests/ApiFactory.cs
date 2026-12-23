@@ -12,6 +12,20 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     private readonly string _databasePath =
         Path.Combine(Path.GetTempPath(), $"ecommerce-api-tests-{Guid.NewGuid():N}.db");
 
+    public ApiFactory()
+        : this(useKestrel: false)
+    {
+    }
+
+    internal ApiFactory(bool useKestrel)
+    {
+        if (useKestrel)
+        {
+            // Kestrel enforces [RequestSizeLimit]; TestServer does not.
+            UseKestrel(0);
+        }
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");

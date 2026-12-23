@@ -55,7 +55,9 @@ Resumen; el detalle con pruebas y límites está en [`docs/capacidades.md`](docs
 | Control | Estado |
 |---|---|
 | Validación JWT y autorización por usuario | Parcial (CI para la suite previa, 2026-12-23): firma, `iss`, `aud`, vigencia y rechazo de tokens inválidos en `JwtBearerTests`, ejecutada en el pipeline compartido de .NET (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)); la allowlist RS256 (`alg:none`, HS256 y `alg` manipulado rechazados), los scopes/roles por endpoint y la matriz de permisos se añadieron después y solo se han ejecutado en local, pendientes de CI; token y JWKS reales de Entra ID pendientes |
-| BOLA/IDOR, *mass assignment*, CORS, *rate limit* y límites | Validado (CI) |
+| BOLA/IDOR, *mass assignment* y CORS | Validado (CI) |
+| *Rate limit* global de 120 req/min por IP | Validado (local y CI, sin SLO) |
+| Límite de cuerpo de 16 KB | Parcial (local, 2026-12-23): `POST /api/orders` acepta 16 384 bytes (`201`) y rechaza 17 408 (`413`) con `RequestBodyLimitTests` en Kestrel y ejecución local; `POST /api/products` se midió en local el 2026-11-12 y solo tiene la prueba de atributo `RequestLimitTests`; CI del lote pendiente |
 | Cabeceras de seguridad | Parcial (CI para las cabeceras previas; `Cross-Origin-Resource-Policy: same-origin` añadida el 2026-12-23 y validada en local, pendiente de CI) |
 | DAST autenticado (baseline ZAP) | Parcial (local, 2026-12-23): `.github/workflows/dast.yml` y `scripts/run-dast-authenticated.sh` recorren las 9 operaciones con el pipeline real de `JwtBearer` y clave RSA efímera en `Testing`; 0 FAIL, 0 WARN y 1 INFO justificado; escaneo activo, tenant real/JWKS y CI pendientes |
 | Aviso de secretos antes del commit (hook local) | Parcial: opt-in por clon |
@@ -132,7 +134,7 @@ docker build --secret id=github_token,env=GH_PACKAGES_TOKEN -t ecommerce-api -f 
 dotnet test EcommerceApi.sln
 ```
 
-Cuatro suites (dominio y handlers, arquitectura, infraestructura sobre SQLite e integración HTTP): **148 pruebas**. La mayoría de las de integración usan un esquema de autenticación de test; `JwtBearerTests` usa el pipeline real con emisor RSA local y cada factory crea su propia base temporal. El desglose está en [`docs/capacidades.md`](docs/capacidades.md#1-verificación-en-un-bloque).
+Cuatro suites (dominio y handlers, arquitectura, infraestructura sobre SQLite e integración HTTP): **151 pruebas**. La mayoría de las de integración usan un esquema de autenticación de test; `JwtBearerTests` usa el pipeline real con emisor RSA local, `RequestBodyLimitTests` arranca Kestrel en proceso para el límite de cuerpo y cada factory crea su propia base temporal. El desglose está en [`docs/capacidades.md`](docs/capacidades.md#1-verificación-en-un-bloque).
 
 ### Hook local de secretos
 
