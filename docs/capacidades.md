@@ -68,7 +68,7 @@ El contrato completo, incluido el formato de error, está en
 
 | Capacidad | Dónde | Cómo se comprueba | Estado |
 |---|---|---|---|
-| Validación JWT: firma, `iss`, `aud`, `exp` y *clock skew* | `LL.Security` (`AddHardenedJwtBearer` en la API y `AddLocalJwtBearer` en las pruebas) | `JwtBearerTests` en local: token válido `200` y rechazo de ausente, malformado, firma ajena, `iss`, `aud` y expirado; entra por el paso compartido `lanuzalorenzo/core/actions/dotnet@v1.12`, pendiente de un run verde en CI. El JWKS y un token reales de Entra ID siguen en [azure-ad-tests.md](azure-ad-tests.md) | Parcial (local; configurada en el pipeline, pendiente de run; tenant real sin ejecutar) |
+| Validación JWT: firma, `iss`, `aud`, `exp` y *clock skew* | `LL.Security` (`AddHardenedJwtBearer` en la API y `AddLocalJwtBearer` en las pruebas) | `JwtBearerTests` en local: token válido `200` y rechazo de ausente, malformado, firma ajena, `iss`, `aud` y expirado; entra por el paso compartido `lanuzalorenzo/core/actions/dotnet@v1.12` y se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). El JWKS y un token reales de Entra ID siguen en [azure-ad-tests.md](azure-ad-tests.md) | Parcial (CI, 2026-12-23; tenant real sin ejecutar) |
 | Autorización por propietario (BOLA/IDOR) | `OrdersController`, `GetOrderByIdHandler` | `UserCannotReadAnotherUsersOrder` y `CreateOrder_ReturnsOnlyOwnOrders` | Validado (CI) |
 | `404` en lugar de `403` para pedidos ajenos | `OrdersController.GetOrderById` | La misma prueba | Validado (CI) |
 | DTOs de entrada contra *mass assignment* | `Models/Create*Request.cs` | Revisión de código; `Id` no es asignable | Validado (CI) |
