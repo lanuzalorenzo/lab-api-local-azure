@@ -28,6 +28,8 @@ internal sealed class TestRsaJwtIssuer : IDisposable
 
     public RsaSecurityKey PublicKey { get; }
 
+    public string PublicKeyPem => _rsa.ExportSubjectPublicKeyInfoPem();
+
     public string CreateToken(
         string subject = "local-user",
         IEnumerable<string>? roles = null,

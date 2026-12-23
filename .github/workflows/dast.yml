@@ -1,0 +1,45 @@
+name: DAST autenticado
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dast-autenticado-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  authenticated-api-dast:
+    name: DAST autenticado (ZAP API scan)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Configurar .NET 10 SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restaurar y compilar la API en Release
+        run: |
+          dotnet restore EcommerceApi.sln
+          dotnet build EcommerceApi.sln -c Release --no-restore
+
+      - name: Ejecutar DAST autenticado bloqueante
+        env:
+          DAST_OUTPUT_DIR: ${{ runner.temp }}/dast-artifacts
+        run: bash scripts/run-dast-authenticated.sh

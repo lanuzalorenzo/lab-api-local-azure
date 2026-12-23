@@ -58,3 +58,6 @@ data/
 
 # Azure Functions local settings
 functions/**/local.settings.json
+
+# Salida local del escaneo DAST autenticado
+dast-artifacts/

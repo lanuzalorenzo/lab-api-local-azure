@@ -56,8 +56,10 @@ Resumen; el detalle con pruebas y límites está en [`docs/capacidades.md`](docs
 |---|---|
 | Validación JWT y autorización por usuario | Parcial (CI para la suite previa, 2026-12-23): firma, `iss`, `aud`, vigencia y rechazo de tokens inválidos en `JwtBearerTests`, ejecutada en el pipeline compartido de .NET (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)); la allowlist RS256 (`alg:none`, HS256 y `alg` manipulado rechazados), los scopes/roles por endpoint y la matriz de permisos se añadieron después y solo se han ejecutado en local, pendientes de CI; token y JWKS reales de Entra ID pendientes |
 | BOLA/IDOR, *mass assignment*, CORS, *rate limit* y límites | Validado (CI) |
+| Cabeceras de seguridad | Parcial (CI para las cabeceras previas; `Cross-Origin-Resource-Policy: same-origin` añadida el 2026-12-23 y validada en local, pendiente de CI) |
+| DAST autenticado (baseline ZAP) | Parcial (local, 2026-12-23): `.github/workflows/dast.yml` y `scripts/run-dast-authenticated.sh` recorren las 9 operaciones con el pipeline real de `JwtBearer` y clave RSA efímera en `Testing`; 0 FAIL, 0 WARN y 1 INFO justificado; escaneo activo, tenant real/JWKS y CI pendientes |
 | Aviso de secretos antes del commit (hook local) | Parcial: opt-in por clon |
-| Acciones de terceros fijadas a SHA completo | Validado (CI, 2026-12-21): 29 referencias con 0 hallazgos; paso del job `build-and-test` en el run [50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) |
+| Acciones de terceros fijadas a SHA completo | Validado (CI, 2026-12-21; local, 2026-12-23): 31 referencias locales, 22 por SHA, 9 propias y 0 hallazgos (incluye `dast.yml`); paso del job `build-and-test` con 29 referencias en el run [50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) |
 | Contrato de error único (`400`, `404`, `500`) sin fugas en el `500` | Validado (CI) |
 | Arquitectura por capas verificada con pruebas | Validado (CI) |
 | Outbox transaccional y consumidor idempotente | Validado (CI, local) |
@@ -130,7 +132,7 @@ docker build --secret id=github_token,env=GH_PACKAGES_TOKEN -t ecommerce-api -f 
 dotnet test EcommerceApi.sln
 ```
 
-Cuatro suites (dominio y handlers, arquitectura, infraestructura sobre SQLite e integración HTTP): **147 pruebas**. La mayoría de las de integración usan un esquema de autenticación de test; `JwtBearerTests` usa el pipeline real con emisor RSA local y cada factory crea su propia base temporal. El desglose está en [`docs/capacidades.md`](docs/capacidades.md#1-verificación-en-un-bloque).
+Cuatro suites (dominio y handlers, arquitectura, infraestructura sobre SQLite e integración HTTP): **148 pruebas**. La mayoría de las de integración usan un esquema de autenticación de test; `JwtBearerTests` usa el pipeline real con emisor RSA local y cada factory crea su propia base temporal. El desglose está en [`docs/capacidades.md`](docs/capacidades.md#1-verificación-en-un-bloque).
 
 ### Hook local de secretos
 
@@ -199,7 +201,9 @@ La API valida `issuer`, `audience`, `lifetime`, firma y allowlist `RS256`: recha
 
 Los resultados SARIF se publican en la pestaña **Security → Code scanning**. La pipeline completa finalizó en verde el **2026-10-19** (run `39243360276`) con las entonces 10 pruebas de integración; la suite actual amplía esa cobertura.
 
-El job de compilación ejecuta además `scripts/check-workflow-pins.py`: toda acción de terceros debe estar fijada a un SHA completo de 40 hex; las acciones propias de `core` van por etiqueta de versión. Un hallazgo tumba el job antes de compilar. En local, la auditoría del 2026-12-21 no tuvo hallazgos y en CI pasó como paso del run [50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) de la [PR #106](https://github.com/lanuzalorenzo/lab-api-local-azure/pull/106), con los siete checks obligatorios en verde.
+El job de compilación ejecuta además `scripts/check-workflow-pins.py`: toda acción de terceros debe estar fijada a un SHA completo de 40 hex; las acciones propias de `core` van por etiqueta de versión. Un hallazgo tumba el job antes de compilar. En local, la auditoría del 2026-12-21 no tuvo hallazgos y en CI pasó como paso del run [50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) de la [PR #106](https://github.com/lanuzalorenzo/lab-api-local-azure/pull/106), con los siete checks obligatorios en verde. La comprobación local del 2026-12-23, con `dast.yml` añadido, da 31 referencias, 22 por SHA, 9 propias y 0 hallazgos.
+
+Existe además `.github/workflows/dast.yml`, que restaura y compila la API y ejecuta `scripts/run-dast-authenticated.sh` con ZAP fijado por digest. Todavía no forma parte de los ocho checks obligatorios ni tiene run de CI; su ejecución local del 2026-12-23 terminó con 0 FAIL y 0 WARN en el baseline autenticado.
 
 La política de dependencias, los plazos por severidad y el estado del primer lote agrupado están en [`docs/dependencias.md`](docs/dependencias.md).
 
