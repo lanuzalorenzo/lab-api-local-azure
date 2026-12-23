@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EcommerceApi.Application.Products;
+using EcommerceApi.Authorization;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -27,6 +28,7 @@ public sealed class ErrorContractTests
                 services.AddScoped<IGetProductsHandler, ThrowingProductsHandler>()))
             .CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "probe");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.ScopeHeader, ApiScopes.CatalogRead);
 
         var response = await client.GetAsync("/api/products");
 
@@ -52,6 +54,7 @@ public sealed class ErrorContractTests
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "probe");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.ScopeHeader, ApiScopes.OrdersWrite);
 
         var response = await client.PostAsJsonAsync("/api/orders", new { productIds = new[] { 999999 } });
 
@@ -64,6 +67,7 @@ public sealed class ErrorContractTests
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "probe");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.ScopeHeader, ApiScopes.OrdersRead);
 
         var response = await client.GetAsync("/api/orders/999999");
 
@@ -76,6 +80,7 @@ public sealed class ErrorContractTests
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "probe");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.ScopeHeader, ApiScopes.OrdersRead);
 
         var response = await client.GetAsync("/api/orders?limit=0");
 

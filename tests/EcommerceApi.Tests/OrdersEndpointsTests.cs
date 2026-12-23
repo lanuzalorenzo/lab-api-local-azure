@@ -1,4 +1,5 @@
 using EcommerceApi.Application.Orders;
+using EcommerceApi.Authorization;
 using Xunit;
 using System.Net;
 using System.Net.Http.Json;
@@ -15,17 +16,43 @@ public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
         _factory = factory;
     }
 
-    private HttpClient CreateClient(string user)
+    private const string ReadScopes = ApiScopes.OrdersRead;
+    private const string WriteScopes = ApiScopes.OrdersWrite;
+    private const string ReadWriteScopes = ApiScopes.OrdersRead + " " + ApiScopes.OrdersWrite;
+
+    private HttpClient CreateClient(string user, string scopes)
     {
         var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, user);
+        client.DefaultRequestHeaders.Add(TestAuthHandler.ScopeHeader, scopes);
         return client;
+    }
+
+    [Fact]
+    public async Task GetOrders_WithoutOrdersReadScope_ReturnsForbidden()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, $"no-scope-{Guid.NewGuid():N}");
+
+        var response = await client.GetAsync("/api/orders");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateOrder_WithoutOrdersWriteScope_ReturnsForbidden()
+    {
+        using var client = CreateClient($"no-write-{Guid.NewGuid():N}", ReadScopes);
+
+        var response = await client.PostAsJsonAsync("/api/orders", new { productIds = new[] { 1 } });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]
     public async Task CreateOrder_WithEmptyProductList_ReturnsBadRequest()
     {
-        using var client = CreateClient($"empty-{Guid.NewGuid():N}");
+        using var client = CreateClient($"empty-{Guid.NewGuid():N}", WriteScopes);
 
         var response = await client.PostAsJsonAsync("/api/orders", new { productIds = Array.Empty<int>() });
 
@@ -35,7 +62,7 @@ public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task CreateOrder_WithUnknownProduct_ReturnsBadRequest()
     {
-        using var client = CreateClient($"unknown-{Guid.NewGuid():N}");
+        using var client = CreateClient($"unknown-{Guid.NewGuid():N}", WriteScopes);
 
         var response = await client.PostAsJsonAsync("/api/orders", new { productIds = new[] { 999_999 } });
 
@@ -45,8 +72,8 @@ public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task UserCannotReadAnotherUsersOrder()
     {
-        using var ownerClient = CreateClient($"owner-{Guid.NewGuid():N}");
-        using var otherClient = CreateClient($"other-{Guid.NewGuid():N}");
+        using var ownerClient = CreateClient($"owner-{Guid.NewGuid():N}", ReadWriteScopes);
+        using var otherClient = CreateClient($"other-{Guid.NewGuid():N}", ReadScopes);
 
         var createResponse = await ownerClient.PostAsJsonAsync("/api/orders", new { productIds = new[] { 1, 2 } });
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
@@ -65,8 +92,8 @@ public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
     public async Task CreateOrder_ReturnsOnlyOwnOrders()
     {
         var owner = $"list-owner-{Guid.NewGuid():N}";
-        using var ownerClient = CreateClient(owner);
-        using var otherClient = CreateClient($"list-other-{Guid.NewGuid():N}");
+        using var ownerClient = CreateClient(owner, ReadWriteScopes);
+        using var otherClient = CreateClient($"list-other-{Guid.NewGuid():N}", ReadScopes);
 
         var createResponse = await ownerClient.PostAsJsonAsync("/api/orders", new { productIds = new[] { 1 } });
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
@@ -83,7 +110,7 @@ public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task GetOrders_WithLimit_ReturnsCursorAndNextPage()
     {
-        using var client = CreateClient($"page-owner-{Guid.NewGuid():N}");
+        using var client = CreateClient($"page-owner-{Guid.NewGuid():N}", ReadWriteScopes);
 
         for (var index = 0; index < 3; index++)
         {
@@ -114,7 +141,7 @@ public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
     [InlineData(101)]
     public async Task GetOrders_WithInvalidLimit_ReturnsBadRequest(int limit)
     {
-        using var client = CreateClient($"invalid-limit-{Guid.NewGuid():N}");
+        using var client = CreateClient($"invalid-limit-{Guid.NewGuid():N}", ReadScopes);
 
         var response = await client.GetAsync($"/api/orders?limit={limit}");
 
@@ -124,7 +151,7 @@ public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task GetOrders_WithNegativeCursor_ReturnsBadRequest()
     {
-        using var client = CreateClient($"invalid-cursor-{Guid.NewGuid():N}");
+        using var client = CreateClient($"invalid-cursor-{Guid.NewGuid():N}", ReadScopes);
 
         var response = await client.GetAsync("/api/orders?afterId=-1");
 
@@ -134,7 +161,7 @@ public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task GetOrders_WithFromNotEarlierThanTo_ReturnsBadRequest()
     {
-        using var client = CreateClient($"invalid-range-{Guid.NewGuid():N}");
+        using var client = CreateClient($"invalid-range-{Guid.NewGuid():N}", ReadScopes);
 
         var response = await client.GetAsync(
             "/api/orders?from=2026-10-29T12:00:00Z&to=2026-10-29T11:00:00Z");
@@ -145,7 +172,7 @@ public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task GetOrders_WithValidDateRange_ReturnsOk()
     {
-        using var client = CreateClient($"valid-range-{Guid.NewGuid():N}");
+        using var client = CreateClient($"valid-range-{Guid.NewGuid():N}", ReadScopes);
 
         var response = await client.GetAsync(
             "/api/orders?from=2026-10-01T00:00:00Z&to=2026-11-01T00:00:00Z");

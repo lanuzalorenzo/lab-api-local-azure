@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Net.ServerSentEvents;
 using System.Text.Json;
+using EcommerceApi.Authorization;
 using Xunit;
 
 namespace EcommerceApi.Tests;
@@ -15,12 +16,21 @@ public sealed class OrderEventsEndpointsTests : IClassFixture<ApiFactory>
         _factory = factory;
     }
 
-    private HttpClient CreateClient(string? user = null)
+    private const string ReadScopes = ApiScopes.OrdersRead;
+    private const string WriteScopes = ApiScopes.OrdersWrite;
+    private const string ReadWriteScopes = ApiScopes.OrdersRead + " " + ApiScopes.OrdersWrite;
+
+    private HttpClient CreateClient(string? user = null, string? scopes = null)
     {
         var client = _factory.CreateClient();
         if (user is not null)
         {
             client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, user);
+        }
+
+        if (scopes is not null)
+        {
+            client.DefaultRequestHeaders.Add(TestAuthHandler.ScopeHeader, scopes);
         }
 
         return client;
@@ -38,7 +48,7 @@ public sealed class OrderEventsEndpointsTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task GetOrderEvents_StreamsSnapshotStatusAndHeartbeat()
     {
-        using var client = CreateClient($"sse-{Guid.NewGuid():N}");
+        using var client = CreateClient($"sse-{Guid.NewGuid():N}", ReadWriteScopes);
         var orderId = await CreateOrderAsync(client);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
@@ -70,7 +80,7 @@ public sealed class OrderEventsEndpointsTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task GetOrderEvents_StopsWhenCallerCancels()
     {
-        using var client = CreateClient($"sse-cancel-{Guid.NewGuid():N}");
+        using var client = CreateClient($"sse-cancel-{Guid.NewGuid():N}", ReadWriteScopes);
         var orderId = await CreateOrderAsync(client);
         using var cancellation = new CancellationTokenSource();
 
@@ -121,10 +131,22 @@ public sealed class OrderEventsEndpointsTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task GetOrderEvents_WithoutOrdersReadScope_ReturnsForbidden()
+    {
+        using var ownerClient = CreateClient($"sse-scope-owner-{Guid.NewGuid():N}", ReadWriteScopes);
+        var orderId = await CreateOrderAsync(ownerClient);
+
+        using var deniedClient = CreateClient($"sse-scope-{Guid.NewGuid():N}", WriteScopes);
+        var response = await deniedClient.GetAsync($"/api/pedidos/{orderId}/eventos");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
     public async Task GetOrderEvents_ForAnotherUsersOrder_ReturnsNotFound()
     {
-        using var ownerClient = CreateClient($"sse-owner-{Guid.NewGuid():N}");
-        using var otherClient = CreateClient($"sse-other-{Guid.NewGuid():N}");
+        using var ownerClient = CreateClient($"sse-owner-{Guid.NewGuid():N}", ReadWriteScopes);
+        using var otherClient = CreateClient($"sse-other-{Guid.NewGuid():N}", ReadScopes);
         var orderId = await CreateOrderAsync(ownerClient);
 
         var response = await otherClient.GetAsync($"/api/pedidos/{orderId}/eventos");

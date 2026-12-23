@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using EcommerceApi.Application.Orders;
+using EcommerceApi.Authorization;
 using EcommerceApi.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -44,6 +45,7 @@ public class OrdersController : ControllerBase
     /// ascending. The response includes the cursor for the next page.
     /// </summary>
     [HttpGet]
+    [Authorize(Policy = ApiScopes.OrdersRead)]
     [ProducesResponseType(typeof(OrderPage), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<OrderPage>> GetAllOrders(
@@ -89,6 +91,7 @@ public class OrdersController : ControllerBase
     /// users are deliberately reported as 404 to avoid object enumeration.
     /// </summary>
     [HttpGet("{id:int}")]
+    [Authorize(Policy = ApiScopes.OrdersRead)]
     [ProducesResponseType(typeof(OrderSummary), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<OrderSummary>> GetOrderById(
@@ -112,6 +115,7 @@ public class OrdersController : ControllerBase
     /// </summary>
     [HttpPost]
     [RequestSizeLimit(16 * 1024)]
+    [Authorize(Policy = ApiScopes.OrdersWrite)]
     [ProducesResponseType(typeof(OrderSummary), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<OrderSummary>> CreateOrder(

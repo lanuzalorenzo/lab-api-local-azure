@@ -8,13 +8,15 @@ namespace EcommerceApi.Tests;
 
 /// <summary>
 /// Deterministic authentication scheme for integration tests. Tests select the
-/// caller with the X-Test-User header instead of requesting real Entra tokens.
+/// caller with the X-Test-User header and grant roles and scopes explicitly with
+/// X-Test-Role and X-Test-Scope; nothing is granted by default.
 /// </summary>
 public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
     public const string SchemeName = "Test";
     public const string UserHeader = "X-Test-User";
     public const string RoleHeader = "X-Test-Role";
+    public const string ScopeHeader = "X-Test-Scope";
 
     public TestAuthHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -48,6 +50,18 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
                 StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 claims.Add(new Claim(ClaimTypes.Role, role));
+            }
+        }
+
+        if (Request.Headers.TryGetValue(ScopeHeader, out var scopeHeader) &&
+            !string.IsNullOrWhiteSpace(scopeHeader))
+        {
+            var scopes = scopeHeader.ToString().Split(
+                [' ', ','],
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (scopes.Length > 0)
+            {
+                claims.Add(new Claim("scp", string.Join(' ', scopes)));
             }
         }
 

@@ -1,7 +1,6 @@
 using EcommerceApi.Application.Products;
 using EcommerceApi.Authorization;
 using EcommerceApi.Models;
-using LL.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -34,6 +33,7 @@ public class ProductsController : ControllerBase
     /// Get all products.
     /// </summary>
     [HttpGet]
+    [Authorize(Policy = ApiScopes.CatalogRead)]
     [ProducesResponseType(typeof(IEnumerable<ProductView>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IEnumerable<ProductView>>> GetAllProducts(
         CancellationToken cancellationToken)
@@ -45,6 +45,7 @@ public class ProductsController : ControllerBase
     /// Get a product by ID.
     /// </summary>
     [HttpGet("{id:int}")]
+    [Authorize(Policy = ApiScopes.CatalogRead)]
     [ProducesResponseType(typeof(ProductView), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ProductView>> GetProductById(
@@ -68,7 +69,7 @@ public class ProductsController : ControllerBase
     /// </summary>
     [HttpPost]
     [RequestSizeLimit(16 * 1024)]
-    [Authorize(Policy = PermissionPolicy.Prefix + CatalogRoles.Write)]
+    [Authorize(Policy = ApiScopes.CatalogWrite)]
     [ProducesResponseType(typeof(ProductView), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

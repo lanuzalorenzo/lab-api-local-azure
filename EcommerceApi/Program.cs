@@ -3,6 +3,7 @@ using EcommerceApi.Application.Abstractions;
 using EcommerceApi.Application.OrderProcessing;
 using EcommerceApi.Application.Orders;
 using EcommerceApi.Application.Products;
+using EcommerceApi.Authorization;
 using EcommerceApi.Configuration;
 using EcommerceApi.ErrorHandling;
 using EcommerceApi.Events;
@@ -13,6 +14,8 @@ using EcommerceApi.Mcp;
 using LL.Hosting;
 using LL.Observabilidad;
 using LL.Security;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -29,10 +32,6 @@ builder.Logging.Configure(options =>
 // fuente lleva el nombre de la API para no mezclarse con la del consumidor de
 // eventos en un collector común.
 builder.Services.AddObservabilidad(opciones => opciones.NombreDeLaFuente = "EcommerceApi");
-
-var azureAdOptions = builder.Configuration
-    .GetSection(AzureAdOptions.SectionName)
-    .Get<AzureAdOptions>() ?? new AzureAdOptions();
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -107,12 +106,33 @@ builder.Services.AddDenyByDefaultCors(builder.Configuration);
 builder.Services.AddRemoteIpRateLimiting();
 builder.Services.AddHardenedJwtBearer(options =>
 {
+    var azureAdOptions = builder.Configuration
+        .GetSection(AzureAdOptions.SectionName)
+        .Get<AzureAdOptions>() ?? new AzureAdOptions();
     options.Authority = azureAdOptions.Authority;
     options.Audience = azureAdOptions.Audience;
 });
+// LL.Security 0.4.0 does not expose ValidAlgorithms on HardenedJwtBearerOptions;
+// post-configure the named bearer options to pin the asymmetric algorithm, keep
+// signature, issuer, audience and lifetime checks on, and reject alg:none/HS256.
+builder.Services.PostConfigure<JwtBearerOptions>(
+    JwtBearerDefaults.AuthenticationScheme,
+    options =>
+    {
+        var validation = options.TokenValidationParameters;
+        validation.ValidAlgorithms = [SecurityAlgorithms.RsaSha256];
+        validation.RequireSignedTokens = true;
+        validation.ValidateIssuerSigningKey = true;
+        validation.ValidateIssuer = true;
+        validation.ValidateAudience = true;
+        validation.ValidateLifetime = true;
+    });
 // App roles from Entra ID travel in the "roles" claim, which the JWT bearer
 // handler maps to ClaimTypes.Role. Permission policies read that claim type.
 builder.Services.AddPermissionPolicies(options => options.ClaimType = ClaimTypes.Role);
+// Scopes travel in the "scp" claim; the matching roles are accepted for
+// app-only tokens. The endpoint matrix is applied with [Authorize(Policy = ...)].
+builder.Services.AddApiScopePolicies();
 
 // MCP exposes only the read tools in CatalogTools. Stateless mode keeps each
 // HTTP request self-contained, which is what the container deployment needs.
@@ -121,6 +141,10 @@ builder.Services.AddMcpServer()
     .WithTools<CatalogTools>();
 
 var app = builder.Build();
+
+var azureAdOptions = app.Configuration
+    .GetSection(AzureAdOptions.SectionName)
+    .Get<AzureAdOptions>() ?? new AzureAdOptions();
 
 if (!azureAdOptions.IsConfigured)
 {
@@ -151,7 +175,7 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.MapApiHealthChecks();
-app.MapMcp("/mcp").RequireAuthorization();
+app.MapMcp("/mcp").RequireAuthorization(ApiScopes.McpRead);
 
 await app.Services.GetRequiredService<SqliteSchemaInitializer>().InitializeAsync();
 

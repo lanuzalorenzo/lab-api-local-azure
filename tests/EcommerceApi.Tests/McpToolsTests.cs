@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using EcommerceApi.Authorization;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Xunit;
@@ -29,12 +30,20 @@ public sealed class McpToolsTests : IClassFixture<ApiFactory>
             loggerFactory: null,
             ownsHttpClient: false);
 
-    private HttpClient CreateClient(string? user)
+    private const string OrderWriteScopes = ApiScopes.OrdersWrite;
+    private const string McpScopes = ApiScopes.McpRead;
+
+    private HttpClient CreateClient(string? user, string? scopes = null)
     {
         var client = _factory.CreateClient();
         if (user is not null)
         {
             client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, user);
+        }
+
+        if (scopes is not null)
+        {
+            client.DefaultRequestHeaders.Add(TestAuthHandler.ScopeHeader, scopes);
         }
 
         return client;
@@ -49,12 +58,13 @@ public sealed class McpToolsTests : IClassFixture<ApiFactory>
     public async Task McpTools_ListProductsAndOrderForAuthenticatedCaller()
     {
         var user = $"mcp-{Guid.NewGuid():N}";
-        using var httpClient = CreateClient(user);
-        using var createResponse = await httpClient.PostAsJsonAsync(
+        using var orderClient = CreateClient(user, OrderWriteScopes);
+        using var createResponse = await orderClient.PostAsJsonAsync(
             "/api/orders",
             new { productIds = new[] { 1, 2 } });
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
 
+        using var httpClient = CreateClient(user, McpScopes);
         using var payload = JsonDocument.Parse(await createResponse.Content.ReadAsStringAsync());
         var orderId = payload.RootElement.GetProperty("id").GetInt32();
 
@@ -84,10 +94,12 @@ public sealed class McpToolsTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task McpTools_ConsultarPedido_DoesNotRevealAnotherUsersOrder()
     {
-        using var ownerClient = CreateClient($"mcp-owner-{Guid.NewGuid():N}");
-        using var otherClient = CreateClient($"mcp-other-{Guid.NewGuid():N}");
+        var owner = $"mcp-owner-{Guid.NewGuid():N}";
+        var other = $"mcp-other-{Guid.NewGuid():N}";
+        using var ownerOrderClient = CreateClient(owner, OrderWriteScopes);
+        using var otherOrderClient = CreateClient(other, OrderWriteScopes);
 
-        using var createResponse = await ownerClient.PostAsJsonAsync(
+        using var createResponse = await ownerOrderClient.PostAsJsonAsync(
             "/api/orders",
             new { productIds = new[] { 1 } });
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
@@ -95,6 +107,7 @@ public sealed class McpToolsTests : IClassFixture<ApiFactory>
         using var created = JsonDocument.Parse(await createResponse.Content.ReadAsStringAsync());
         var orderId = created.RootElement.GetProperty("id").GetInt32();
 
+        using var otherClient = CreateClient(other, McpScopes);
         await using var client = await McpClient.CreateAsync(CreateTransport(otherClient));
         var order = await client.CallToolAsync(
             "consultar_pedido",
@@ -115,7 +128,7 @@ public sealed class McpToolsTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task Mcp_GetWithToken_IsNotMappedInStatelessMode()
     {
-        using var httpClient = CreateClient($"mcp-get-{Guid.NewGuid():N}");
+        using var httpClient = CreateClient($"mcp-get-{Guid.NewGuid():N}", McpScopes);
 
         var response = await httpClient.GetAsync("/mcp");
 
@@ -141,6 +154,18 @@ public sealed class McpToolsTests : IClassFixture<ApiFactory>
         var transport = CreateTransport(httpClient);
 
         await Assert.ThrowsAnyAsync<Exception>(async () => await McpClient.CreateAsync(transport));
+    }
+
+    [Fact]
+    public async Task Mcp_WithoutMcpReadScope_ReturnsForbidden()
+    {
+        using var httpClient = CreateClient($"mcp-no-scope-{Guid.NewGuid():N}");
+
+        var response = await httpClient.PostAsync(
+            "/mcp",
+            new StringContent("{}", Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     /// <summary>

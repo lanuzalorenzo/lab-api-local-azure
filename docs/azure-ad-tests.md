@@ -6,7 +6,9 @@ No pegues tokens de producción en sitios externos como jwt.io.
 
 Las pruebas funcionales de la API con el esquema de test (`X-Test-User`) están en [`api.md`](api.md#11-pruebas-manuales).
 
-La suite automatizada `tests/EcommerceApi.Tests/JwtBearerTests.cs` se ejecuta en local con el pipeline real de `JwtBearer` y el emisor local de `LL.Security` `0.4.0`; entra por el paso compartido de .NET. La suite JWT previa a este lote se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)); la comprobación del rol `catalog.write` en `POST /api/products` (`403` sin rol, `403` con otro rol y `201` con rol en el claim `roles`) se añadió después y de momento solo se ha ejecutado en local. La suite comprueba también token ausente, malformado, firma ajena, `iss`, `aud`, expiración y el aislamiento de pedidos por `sub`. Usa una clave simétrica en memoria y no descarga JWKS ni valida un token de Entra ID; por eso este documento sigue siendo la prueba manual con tenant real.
+La suite automatizada `tests/EcommerceApi.Tests/JwtBearerTests.cs` se ejecuta en local con el pipeline real de `JwtBearer` y un emisor RSA local de clave generada para `RS256`; para el caso HS256 rechazado usa el emisor de clave simétrica de `LL.Security` `0.4.0`. Entra por el paso compartido de .NET. La suite JWT previa a este lote se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)); la allowlist `RS256`, el rechazo de `alg:none`, HS256 y `alg` manipulado, y la matriz de scopes y roles por endpoint se añadieron después y de momento solo se han ejecutado en local, pendientes de CI. La suite comprueba token ausente, malformado, firma ajena, otro tenant, audiencia incorrecta, expiración, algoritmo no permitido, `403` sin permiso o con otro, `200`/`201` con el permiso exacto y el aislamiento de pedidos por `sub`. No descarga JWKS ni valida un token real de Entra ID; por eso este documento sigue siendo la prueba manual con tenant real.
+
+Con `client_credentials`, el token no lleva el claim `scp`: los permisos viajan como roles de aplicación en `roles`. La API acepta el mismo nombre exacto (`catalog.read`, `catalog.write`, `orders.read`, `orders.write`, `mcp.read`) en `scp` o en `roles`; crea esos roles en el registro de la API y asígnalos a cada cliente según lo que deba hacer.
 
 ## 1. Variables de entorno
 
@@ -72,13 +74,15 @@ Esperado: `401 Unauthorized`.
 curl -i -H "Authorization: Bearer ${TOKEN}" "${API_URL}/api/products"
 ```
 
-Esperado: `200 OK`. La lectura no exige rol. Si el token no lleva el rol de
-aplicación `catalog.write`, `POST /api/products` devuelve `403`; con el rol,
-`201`.
+Esperado: `200 OK`. La lectura exige `catalog.read` en `scp` o como rol de
+aplicación; sin él responde `403`. Si el token lleva `catalog.write`,
+`POST /api/products` devuelve `201` (o `400` si el cuerpo es inválido); sin ese
+permiso devuelve `403`. Los pedidos exigen `orders.write` para crear y
+`orders.read` para listar o leer.
 
 ## 4. Prueba de BOLA con dos identidades (client credentials)
 
-Para demostrar la separación por identidad de cliente necesitas dos App Registrations (dos fichas de aplicación en el directorio) con credenciales distintas. Con dos client credentials:
+Para demostrar la separación por identidad de cliente necesitas dos App Registrations (dos fichas de aplicación en el directorio) con credenciales distintas. Con dos client credentials, asigna a ambos clientes los roles de aplicación `orders.write` y `orders.read` (si B no tiene `orders.read`, su lectura devuelve `403` antes de llegar a comprobar la propiedad del pedido, y no demuestra BOLA).
 
 ```bash
 # Token del cliente A
@@ -112,7 +116,7 @@ curl -i -H "Authorization: Bearer ${TOKEN_A}" "${API_URL}/api/orders/${ORDER_ID}
 curl -i -H "Authorization: Bearer ${TOKEN_B}" "${API_URL}/api/orders/${ORDER_ID}"
 ```
 
-Resultado esperado: `200` para A y `404` para B.
+Resultado esperado: `200` para A y `404` para B. El `404` no es un fallo de autorización: B tiene `orders.read`, pero el pedido pertenece a otra identidad y la API no revela que exista.
 
 > Con client credentials, el claim `sub` (el campo del token que identifica a quien llama) identifica a la aplicación cliente, no a una persona. Para pruebas de usuario final usa flujos delegados (authorization code + PKCE, donde una persona inicia sesión) y dos usuarios de laboratorio.
 
@@ -131,7 +135,8 @@ Abre <http://localhost:5080/swagger>, pulsa **Authorize** y pega el token sin el
 | `AADSTS50058` | Tenant incorrecto | Revisa `TENANT_ID` |
 | `AADSTS700016` | Client ID incorrecto | Revisa el App Registration |
 | `AADSTS7000215` | Secret inválido | Genera uno nuevo y guárdalo de forma segura |
-| `401` con token válido | Audience/issuer incorrectos | Revisa `AzureAd` y `aud`/`iss` |
+| `401` con token válido | Audience/issuer incorrectos o algoritmo distinto de `RS256` | Revisa `AzureAd`, `aud`/`iss` y la cabecera `alg` del token |
+| `403` en un endpoint | Falta el permiso exacto en `scp` o `roles` (`catalog.read`, `catalog.write`, `orders.read`, `orders.write`, `mcp.read`) | Revisa los claims del token y la asignación del rol o scope; no hay implicación entre permisos |
 | `429` | Rate limit | Espera un minuto |
 | CORS bloqueado | Origen no allowlisted | Añade el origen exacto en `Cors:AllowedOrigins` |
 
@@ -141,7 +146,12 @@ Abre <http://localhost:5080/swagger>, pulsa **Authorize** y pega el token sin el
 - [ ] Endpoint protegido responde `401` sin token.
 - [ ] Token inválido responde `401`.
 - [ ] Token válido responde `200`.
-- [ ] `POST /api/products` sin el rol `catalog.write` responde `403`; con el rol, `201` (o `400` si el cuerpo es inválido).
+- [ ] Token con otro emisor, otra audiencia, expirado, `alg:none`, HS256 o `alg` manipulado responde `401`.
+- [ ] `GET /api/products` sin el permiso `catalog.read` responde `403`; con `catalog.read` en `scp` o `roles`, `200`.
+- [ ] `POST /api/products` sin `catalog.write` responde `403`; con `catalog.write`, `201` (o `400` si el cuerpo es inválido).
+- [ ] `GET /api/orders` y `GET /api/orders/{id}` sin `orders.read` responden `403`; con `orders.read`, `200` para el propio pedido.
+- [ ] `POST /api/orders` sin `orders.write` responde `403`; con `orders.write` y un cuerpo válido, `201`.
+- [ ] `/mcp` sin `mcp.read` responde `403`; con `mcp.read`, la inicialización MCP responde `200`.
 - [ ] `POST /api/orders` inválido responde `400`.
 - [ ] Cliente B no puede leer el pedido de A (`404`).
 - [ ] Los logs no incluyen tokens ni secretos.

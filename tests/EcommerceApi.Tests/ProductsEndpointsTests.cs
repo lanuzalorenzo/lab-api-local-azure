@@ -15,7 +15,7 @@ public sealed class ProductsEndpointsTests : IClassFixture<ApiFactory>
         _factory = factory;
     }
 
-    private HttpClient CreateClient(string? user = null, string? role = null)
+    private HttpClient CreateClient(string? user = null, string? role = null, string? scope = null)
     {
         var client = _factory.CreateClient();
         if (user is not null)
@@ -26,6 +26,11 @@ public sealed class ProductsEndpointsTests : IClassFixture<ApiFactory>
         if (role is not null)
         {
             client.DefaultRequestHeaders.Add(TestAuthHandler.RoleHeader, role);
+        }
+
+        if (scope is not null)
+        {
+            client.DefaultRequestHeaders.Add(TestAuthHandler.ScopeHeader, scope);
         }
 
         return client;
@@ -42,11 +47,42 @@ public sealed class ProductsEndpointsTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task GetProducts_WithAuthenticatedUser_ReturnsOk()
+    public async Task GetProducts_WithAuthenticatedUserWithoutScope_ReturnsForbidden()
     {
         using var client = CreateClient("products-reader");
 
         var response = await client.GetAsync("/api/products");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetProducts_WithCatalogReadScope_ReturnsOk()
+    {
+        using var client = CreateClient("products-reader", scope: ApiScopes.CatalogRead);
+
+        var response = await client.GetAsync("/api/products");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetProductById_WithCatalogReadScope_ReturnsOk()
+    {
+        using var writer = CreateClient("products-writer", CatalogRoles.Write);
+        var createResponse = await writer.PostAsJsonAsync("/api/products", new
+        {
+            name = "Readable",
+            price = 10,
+            stock = 1
+        });
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        using var payload = JsonDocument.Parse(await createResponse.Content.ReadAsStringAsync());
+        var id = payload.RootElement.GetProperty("id").GetInt32();
+
+        using var reader = CreateClient("products-reader", scope: ApiScopes.CatalogRead);
+        var response = await reader.GetAsync($"/api/products/{id}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }

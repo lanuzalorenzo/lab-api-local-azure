@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using EcommerceApi.Application.Products;
+using EcommerceApi.Authorization;
 using Microsoft.ApplicationInsights.AspNetCore.Extensions;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,6 +47,7 @@ public sealed class ObservabilityTests
             });
         using var client = host.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "probe");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.ScopeHeader, ApiScopes.CatalogRead);
 
         var response = await client.GetAsync("/api/products");
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
