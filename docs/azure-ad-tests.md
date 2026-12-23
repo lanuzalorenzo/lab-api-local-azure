@@ -6,7 +6,7 @@ No pegues tokens de producción en sitios externos como jwt.io.
 
 Las pruebas funcionales de la API con el esquema de test (`X-Test-User`) están en [`api.md`](api.md#11-pruebas-manuales).
 
-La suite automatizada `tests/EcommerceApi.Tests/JwtBearerTests.cs` se ejecuta en local con el pipeline real de `JwtBearer` y el emisor local de `LL.Security` `0.4.0`; entra por el paso compartido de .NET y se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). Comprueba token ausente, malformado, firma ajena, `iss`, `aud` y expiración, además del aislamiento de pedidos por `sub`. Usa una clave simétrica en memoria y no descarga JWKS ni valida un token de Entra ID; por eso este documento sigue siendo la prueba manual con tenant real.
+La suite automatizada `tests/EcommerceApi.Tests/JwtBearerTests.cs` se ejecuta en local con el pipeline real de `JwtBearer` y el emisor local de `LL.Security` `0.4.0`; entra por el paso compartido de .NET. La suite JWT previa a este lote se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)); la comprobación del rol `catalog.write` en `POST /api/products` (`403` sin rol, `403` con otro rol y `201` con rol en el claim `roles`) se añadió después y de momento solo se ha ejecutado en local. La suite comprueba también token ausente, malformado, firma ajena, `iss`, `aud`, expiración y el aislamiento de pedidos por `sub`. Usa una clave simétrica en memoria y no descarga JWKS ni valida un token de Entra ID; por eso este documento sigue siendo la prueba manual con tenant real.
 
 ## 1. Variables de entorno
 
@@ -72,7 +72,9 @@ Esperado: `401 Unauthorized`.
 curl -i -H "Authorization: Bearer ${TOKEN}" "${API_URL}/api/products"
 ```
 
-Esperado: `200 OK`.
+Esperado: `200 OK`. La lectura no exige rol. Si el token no lleva el rol de
+aplicación `catalog.write`, `POST /api/products` devuelve `403`; con el rol,
+`201`.
 
 ## 4. Prueba de BOLA con dos identidades (client credentials)
 
@@ -139,6 +141,7 @@ Abre <http://localhost:5080/swagger>, pulsa **Authorize** y pega el token sin el
 - [ ] Endpoint protegido responde `401` sin token.
 - [ ] Token inválido responde `401`.
 - [ ] Token válido responde `200`.
-- [ ] `POST` inválido responde `400`.
+- [ ] `POST /api/products` sin el rol `catalog.write` responde `403`; con el rol, `201` (o `400` si el cuerpo es inválido).
+- [ ] `POST /api/orders` inválido responde `400`.
 - [ ] Cliente B no puede leer el pedido de A (`404`).
 - [ ] Los logs no incluyen tokens ni secretos.

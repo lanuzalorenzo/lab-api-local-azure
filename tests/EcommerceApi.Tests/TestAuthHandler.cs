@@ -14,6 +14,7 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
 {
     public const string SchemeName = "Test";
     public const string UserHeader = "X-Test-User";
+    public const string RoleHeader = "X-Test-Role";
 
     public TestAuthHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -32,12 +33,23 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
         }
 
         var userId = userHeader.ToString();
-        var claims = new[]
+        var claims = new List<Claim>
         {
             new Claim(ClaimTypes.NameIdentifier, userId),
             new Claim("sub", userId),
             new Claim(ClaimTypes.Name, userId)
         };
+
+        if (Request.Headers.TryGetValue(RoleHeader, out var roleHeader) &&
+            !string.IsNullOrWhiteSpace(roleHeader))
+        {
+            foreach (var role in roleHeader.ToString().Split(
+                ',',
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                claims.Add(new Claim(ClaimTypes.Role, role));
+            }
+        }
 
         var identity = new ClaimsIdentity(claims, SchemeName);
         var principal = new ClaimsPrincipal(identity);

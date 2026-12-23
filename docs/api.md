@@ -1,6 +1,6 @@
 # Referencia de la API
 
-> **Estado:** Parcial (2026-12-12): contrato HTTP verificado el 2026-10-29 contra `main`; el `413` del límite de 16 KB se validó el 2026-11-12, los límites de rate limit se revisaron el 2026-11-05 y el flujo SSE y las tools MCP tienen pruebas de integración locales. Evidencia: [`OrdersEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/OrdersEndpointsTests.cs), [`OrderEventsEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/OrderEventsEndpointsTests.cs), [`McpToolsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/McpToolsTests.cs) y [`ErrorContractTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/ErrorContractTests.cs).
+> **Estado:** Parcial (2026-12-23): contrato HTTP verificado el 2026-10-29 contra `main`; el `413` del límite de 16 KB se validó el 2026-11-12, los límites de rate limit se revisaron el 2026-11-05, el flujo SSE y las tools MCP tienen pruebas de integración locales y el 2026-12-23 `POST /api/products` pasó a exigir el rol de aplicación `catalog.write` (`403` sin él), probado con el emisor local en `JwtBearerTests`. Evidencia: [`OrdersEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/OrdersEndpointsTests.cs), [`ProductsEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/ProductsEndpointsTests.cs), [`JwtBearerTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/JwtBearerTests.cs), [`OrderEventsEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/OrderEventsEndpointsTests.cs), [`McpToolsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/McpToolsTests.cs) y [`ErrorContractTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/ErrorContractTests.cs).
 > **Ámbito:** contrato HTTP de `EcommerceApi` (endpoints, autenticación, cuerpos, errores y límites).
 > **Evidencia:** `EcommerceApi/Controllers`, `EcommerceApi/Models`, `EcommerceApi.Application` y `tests/EcommerceApi.Tests`.
 > **Relacionada con:** [Persistencia y paginación](persistence.md), [Entra ID](entra-id.md), [ADR-0005](adr/0005-observabilidad.md) y [ADR-0007](adr/0007-rate-limiting.md).
@@ -61,16 +61,24 @@ Autorización:
 
 - Todos los endpoints de negocio exigen usuario autenticado; sin token la
   respuesta es `401` con cabecera `WWW-Authenticate`.
-- No hay scopes ni roles: cualquier token válido accede a todos los endpoints.
-  Los pedidos se filtran por identidad del usuario.
+- `POST /api/products` exige además el rol de aplicación `catalog.write` en el
+  claim `roles` (Entra ID lo mapea a `ClaimTypes.Role`). Un token válido sin ese
+  rol recibe `403`. La política se registra con `AddPermissionPolicies` de
+  `LL.Security` y se aplica con `[Authorize(Policy = PermissionPolicy.Prefix +
+  CatalogRoles.Write)]`; la lectura de productos no exige rol.
+- Los pedidos se filtran por identidad del usuario y el resto de scopes y roles
+  por endpoint sigue pendiente.
 - Un pedido de otro usuario responde `404`, no `403`, para no revelar su
   existencia (protección frente a enumeración de objetos).
 
 La suite `JwtBearerTests` ejecuta ese pipeline en local con el emisor local de
-`LL.Security` (`AddLocalJwtBearer`); entra por el paso compartido de .NET y se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). No descarga JWKS ni valida un token real de
-Entra ID. Cómo obtener un token de laboratorio y probar el tenant real está en
-[docs/azure-ad-tests.md](azure-ad-tests.md). El flujo interactivo con PKCE lo
-ejecuta el cliente; este repositorio no lo implementa.
+`LL.Security` (`AddLocalJwtBearer`); la suite JWT previa a este lote entró por el paso compartido de .NET y se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). No descarga JWKS ni valida un token real de
+Entra ID. El `403` sin rol, el `403` con otro rol y el `201` con el rol
+`catalog.write` se probaron después en local con ese emisor y un token con el
+claim `roles`, pendientes de CI. Cómo obtener un token de
+laboratorio y probar el tenant real está en [docs/azure-ad-tests.md](azure-ad-tests.md).
+El flujo interactivo con PKCE lo ejecuta el cliente; este repositorio no lo
+implementa.
 
 ## 3. Endpoints
 
@@ -78,7 +86,7 @@ ejecuta el cliente; este repositorio no lo implementa.
 |---|---|---|---|---|
 | `GET` | `/api/products` | — | `200` `ProductView[]` | `401` |
 | `GET` | `/api/products/{id}` | — | `200` `ProductView` | `401`, `404` |
-| `POST` | `/api/products` | `CreateProductRequest` | `201` + `Location` | `400`, `401`, `413` |
+| `POST` | `/api/products` | `CreateProductRequest` | `201` + `Location` | `400`, `401`, `403`, `413` |
 | `GET` | `/api/orders` | — | `200` `OrderPage` | `400`, `401` |
 | `GET` | `/api/orders/{id}` | — | `200` `OrderSummary` | `401`, `404` |
 | `POST` | `/api/orders` | `CreateOrderRequest` | `201` + `Location` | `400`, `401`, `413` |
@@ -202,7 +210,7 @@ decisión de alcance, no un olvido; ver la sección 10.
 ## 6. Errores
 
 Todas las respuestas con cuerpo usan `application/problem+json` (RFC 9457). Los
-códigos sin cuerpo son `401` y `429`; el `413` lo emite Kestrel al superar el
+códigos sin cuerpo son `401`, `403` y `429`; el `413` lo emite Kestrel al superar el
 límite de cuerpo y se escribe como ProblemDetails.
 
 | Código | Cuándo | Forma | `traceId` |
@@ -210,7 +218,7 @@ límite de cuerpo y se escribe como ProblemDetails.
 | `400` | Validación de entrada (`DataAnnotations`) | `ValidationProblemDetails` con `errors` | Sí |
 | `400` | Parámetro de consulta inválido, producto inexistente o invariante de dominio | `ProblemDetails` con `detail` | Sí |
 | `401` | Token ausente, inválido o expirado | Vacío + `WWW-Authenticate` | No |
-| `403` | Autenticado sin permiso | No se produce hoy: no hay políticas ni roles | — |
+| `403` | Autenticado sin el rol exigido (`POST /api/products` necesita `catalog.write`) | Vacío | No |
 | `404` | Recurso inexistente o pedido de otro usuario | `ProblemDetails` con `detail` | Sí |
 | `413` | Cuerpo mayor de 16 KB en `POST` | [`ProblemDetails` con `detail`](https://github.com/lanuzalorenzo/portfolio-ciberseguridad-lorenzo/blob/main/laboratorio-final/evidencias/2026-11-12-11-api-body-limit/artefactos/17kb-body.json) | Sí |
 | `429` | Más de 120 peticiones por minuto y IP | Vacío, sin `Retry-After` | No |
@@ -359,8 +367,10 @@ curl -i -H "Authorization: Bearer ${TOKEN}" "${API_URL}/api/orders"
 curl -i -H "Authorization: Bearer ${TOKEN}" "${API_URL}/api/orders/1"
 ```
 
-Resultados esperados: `201`, `201`, `200` con `items`, `200`. Con un token de otro
-usuario, el paso 4 devuelve `404`.
+Resultados esperados: `201`, `201`, `200` con `items`, `200`. El paso 1 necesita
+un token con el rol `catalog.write`; sin él devuelve `403`, mientras que los pasos
+2 a 4 funcionan con cualquier token válido. Con un token de otro usuario, el paso
+4 devuelve `404`.
 
 ## 10. Lo que la API no ofrece
 
@@ -374,7 +384,7 @@ Listado para evitar suposiciones al integrar:
 - `ETag`, `If-Match` ni control de concurrencia optimista en HTTP.
 - Idempotencia del consumidor expuesta por HTTP: vive en la Function
   (`ProcessedMessages`), no en la API.
-- Scopes, roles o políticas de autorización granular.
+- Scopes u otros roles por endpoint: solo `POST /api/products` exige el rol `catalog.write`.
 
 ## 11. Pruebas manuales
 
@@ -396,7 +406,8 @@ curl -i -X POST "${API_URL}/api/products" \
   -d '{"id":999999,"name":"Intento","price":10,"stock":1}'
 ```
 
-Esperado: `201` con un `id` asignado por el servidor, distinto de `999999`.
+Esperado: `201` con un `id` asignado por el servidor, distinto de `999999`. El
+token debe llevar el rol `catalog.write`; sin él la respuesta es `403`.
 
 ### 11.2. BOLA con dos identidades
 

@@ -36,8 +36,8 @@ Resultado observado el 2026-12-23:
 | `EcommerceApi.UnitTests` | 53 | Invariantes de dominio y handlers de aplicación |
 | `EcommerceApi.Architecture.Tests` | 7 | Regla de dependencias entre capas |
 | `EcommerceApi.Infrastructure.Tests` | 13 | SQLite, outbox, rollback, consultas, dispatcher y registro |
-| `EcommerceApi.Tests` | 47 | Contrato HTTP, JWT con emisor local, BOLA, CORS, *rate limit*, errores, composición y observabilidad |
-| **Total** | **120** | Sin umbral de cobertura configurado |
+| `EcommerceApi.Tests` | 52 | Contrato HTTP, JWT con emisor local, BOLA, autorización por rol, CORS, *rate limit*, errores, composición y observabilidad |
+| **Total** | **125** | Sin umbral de cobertura configurado |
 
 Los recuentos cambian con el código: si actualizas la matriz, ejecuta la
 verificación y ajusta la tabla en el mismo lote.
@@ -68,7 +68,8 @@ El contrato completo, incluido el formato de error, está en
 
 | Capacidad | Dónde | Cómo se comprueba | Estado |
 |---|---|---|---|
-| Validación JWT: firma, `iss`, `aud`, `exp` y *clock skew* | `LL.Security` (`AddHardenedJwtBearer` en la API y `AddLocalJwtBearer` en las pruebas) | `JwtBearerTests` en local: token válido `200` y rechazo de ausente, malformado, firma ajena, `iss`, `aud` y expirado; entra por el paso compartido `lanuzalorenzo/core/actions/dotnet@v1.12` y se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). El JWKS y un token reales de Entra ID siguen en [azure-ad-tests.md](azure-ad-tests.md) | Parcial (CI, 2026-12-23; tenant real sin ejecutar) |
+| Validación JWT: firma, `iss`, `aud`, `exp` y *clock skew* | `LL.Security` (`AddHardenedJwtBearer` en la API y `AddLocalJwtBearer` en las pruebas) | `JwtBearerTests` en local: token válido `200` y rechazo de ausente, malformado, firma ajena, `iss`, `aud` y expirado; la suite JWT previa a este lote entró por el paso compartido `lanuzalorenzo/core/actions/dotnet@v1.12` y se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). La comprobación del rol en `POST /api/products` (`403` sin rol, `403` con otro rol y `201` con `catalog.write`) se añadió después y está pendiente de CI. El JWKS y un token reales de Entra ID siguen en [azure-ad-tests.md](azure-ad-tests.md) | Parcial (CI para la suite JWT previa; rol en local, tenant real sin ejecutar) |
+| Autorización por rol en escritura de catálogo (BFLA, H-03) | `LL.Security` (`AddPermissionPolicies` con `ClaimTypes.Role`), `ProductsController.CreateProduct` (`permission:catalog.write`) | `JwtBearerTests`: `403` sin rol, `403` con otro rol (`orders.write`) y `201` con `catalog.write` en el claim `roles`; `ProductsEndpointsTests`: `403` sin rol y `201` con rol mediante `X-Test-Role`. La lectura de productos sin rol sigue en `200` | Parcial (local, 2026-12-23; CI, tenant real y resto de scopes/roles por endpoint sin ejecutar) |
 | Autorización por propietario (BOLA/IDOR) | `OrdersController`, `GetOrderByIdHandler` | `UserCannotReadAnotherUsersOrder` y `CreateOrder_ReturnsOnlyOwnOrders` | Validado (CI) |
 | `404` en lugar de `403` para pedidos ajenos | `OrdersController.GetOrderById` | La misma prueba | Validado (CI) |
 | DTOs de entrada contra *mass assignment* | `Models/Create*Request.cs` | Revisión de código; `Id` no es asignable | Validado (CI) |
@@ -82,12 +83,13 @@ El contrato completo, incluido el formato de error, está en
 | Threat model STRIDE y OWASP API Top 10 | [threat-model-appsec.md](threat-model-appsec.md) | Revisión del documento | Validado (documento) |
 
 La mayoría de las pruebas de integración sustituyen el esquema por
-`TestAuthHandler` para fijar el usuario. La suite `JwtBearerTests` usa el
-pipeline real de `JwtBearer` con `AddLocalJwtBearer` y un emisor de clave
-simétrica en memoria: en local demuestra firma, `iss`, `aud` y vigencia, pero
+`TestAuthHandler` para fijar el usuario y, cuando aplica, el rol con
+`X-Test-Role`. La suite `JwtBearerTests` usa el pipeline real de `JwtBearer` con
+`AddLocalJwtBearer` y un emisor de clave simétrica en memoria: en local
+demuestra firma, `iss`, `aud`, vigencia y la autorización por rol, pero
 no la federación con Entra ID ni la descarga de JWKS. Entra en el pipeline por
 el paso compartido `lanuzalorenzo/core/actions/dotnet@v1.12`, que ejecuta
-`dotnet test EcommerceApi.sln`; queda pendiente un run verde en CI. Ese límite
+`dotnet test EcommerceApi.sln`; la ampliación de rol de este lote está pendiente de un run en CI. Ese límite
 se mantiene en `Parcial` y en el threat model como *Information Disclosure*
 pendiente del tenant real.
 
@@ -165,8 +167,8 @@ Lista deliberada. Sirve para no arrastrar afirmaciones que el código no sostien
 | «Implementé microservicios con Service Bus» | «Implementé un monolito modular con outbox transaccional sobre SQLite, reintentos y *dead-letter*, y un consumidor idempotente; el adaptador de Service Bus está escrito y no desplegado» |
 | «Arquitectura en Azure» | «Desplegué la red de la plantilla Bicep y ejecuté la API en Container Apps; la capa privada —Key Vault, Private Endpoints, App Service— sigue en Diseño» |
 | «Clean Architecture» | «Arquitectura por capas con inversión de dependencias, verificada con pruebas que fallan si se rompe la dirección» |
-| «Alta cobertura de tests» | «120 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP, incluida la validación JWT con emisor local; sin umbral de cobertura» |
-| «API segura» | «Validación JWT con `JwtBearer`, autorización por propietario con `404` anti-enumeración, CORS denegado por defecto y *rate limiting* de laboratorio» |
+| «Alta cobertura de tests» | «125 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP, incluida la validación JWT con emisor local y la autorización por rol; sin umbral de cobertura» |
+| «API segura» | «Validación JWT con `JwtBearer`, autorización por propietario con `404` anti-enumeración, rol `catalog.write` en `POST /api/products`, CORS denegado por defecto y *rate limiting* de laboratorio» |
 
 La forma general: **verbo + artefacto + límite**. Si falta el límite, la frase
 suena a folleto y no se sostiene en una pregunta de seguimiento.

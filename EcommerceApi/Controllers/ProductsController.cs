@@ -1,5 +1,7 @@
 using EcommerceApi.Application.Products;
+using EcommerceApi.Authorization;
 using EcommerceApi.Models;
+using LL.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -66,8 +68,10 @@ public class ProductsController : ControllerBase
     /// </summary>
     [HttpPost]
     [RequestSizeLimit(16 * 1024)]
+    [Authorize(Policy = PermissionPolicy.Prefix + CatalogRoles.Write)]
     [ProducesResponseType(typeof(ProductView), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<ProductView>> CreateProduct(
         [FromBody] CreateProductRequest request,
         CancellationToken cancellationToken)

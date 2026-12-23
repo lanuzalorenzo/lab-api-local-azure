@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using EcommerceApi.Application.Abstractions;
 using EcommerceApi.Application.OrderProcessing;
 using EcommerceApi.Application.Orders;
@@ -109,7 +110,9 @@ builder.Services.AddHardenedJwtBearer(options =>
     options.Authority = azureAdOptions.Authority;
     options.Audience = azureAdOptions.Audience;
 });
-builder.Services.AddAuthorization();
+// App roles from Entra ID travel in the "roles" claim, which the JWT bearer
+// handler maps to ClaimTypes.Role. Permission policies read that claim type.
+builder.Services.AddPermissionPolicies(options => options.ClaimType = ClaimTypes.Role);
 
 // MCP exposes only the read tools in CatalogTools. Stateless mode keeps each
 // HTTP request self-contained, which is what the container deployment needs.

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using EcommerceApi.Authorization;
 using LL.Security;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -108,6 +109,61 @@ public sealed class JwtBearerTests
         var response = await client.GetAsync("/api/products");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateProduct_WithValidTokenWithoutRole_ReturnsForbidden()
+    {
+        var issuer = new LocalJwtIssuer(Audience);
+        using var factory = new JwtApiFactory(issuer);
+        using var client = CreateClient(factory, issuer.CreateToken());
+
+        var response = await client.PostAsJsonAsync("/api/products", new
+        {
+            name = "Missing role",
+            price = 10,
+            stock = 1
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateProduct_WithDifferentRoleClaim_ReturnsForbidden()
+    {
+        var issuer = new LocalJwtIssuer(Audience);
+        using var factory = new JwtApiFactory(issuer);
+        using var client = CreateClient(
+            factory,
+            issuer.CreateTokenWithPermissions(["orders.write"], claimType: "roles"));
+
+        var response = await client.PostAsJsonAsync("/api/products", new
+        {
+            name = "Wrong role",
+            price = 10,
+            stock = 1
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateProduct_WithRoleClaim_ReturnsCreated()
+    {
+        var issuer = new LocalJwtIssuer(Audience);
+        using var factory = new JwtApiFactory(issuer);
+        using var client = CreateClient(
+            factory,
+            issuer.CreateTokenWithPermissions([CatalogRoles.Write], claimType: "roles"));
+
+        var response = await client.PostAsJsonAsync("/api/products", new
+        {
+            name = "Allowed role",
+            price = 10,
+            stock = 1
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
     [Fact]

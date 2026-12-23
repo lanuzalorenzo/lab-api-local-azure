@@ -13,6 +13,7 @@ Los valores sensibles no se guardan en el repositorio: usa `appsettings.Developm
 | **Audience** | Application ID URI, por ejemplo `api://<client-id>` |
 | **Authority** | `https://login.microsoftonline.com/<tenant-id>/v2.0` |
 | **Scope** | Permiso granular que expone la API; hoy no se aplica en la autorización |
+| **Rol de aplicación** | Permiso de aplicación que viaja en el claim `roles`; `POST /api/products` exige `catalog.write` |
 | **JWT** | Token firmado; los *claims* son los datos que lleva dentro (`iss`, `aud`, `exp`, `oid`/`sub`, `scp`, `roles`) |
 
 ## 2. Registro de la aplicación
@@ -40,7 +41,9 @@ Al terminar, **Overview** muestra el **Tenant ID** (Directory ID) y el **Client 
 | `order.read` | Leer pedidos |
 | `order.write` | Crear y modificar pedidos |
 
-Los scopes resultantes tienen la forma `api://ecommerce-api/order.read`. **La API no valida scopes todavía**: cualquier token válido accede a todos los endpoints. Están registrados para dejar preparada la autorización granular.
+Los scopes resultantes tienen la forma `api://ecommerce-api/order.read`. **La API no valida scopes todavía**: cualquier token válido accede a los endpoints que solo exigen autenticación. Están registrados para dejar preparada la autorización granular.
+
+La escritura de catálogo (`POST /api/products`) sí exige el rol de aplicación `catalog.write` en el claim `roles`; el resto de endpoints aún no valida scopes ni roles. Para concederlo, crea en **App roles** un rol con *Value* `catalog.write` y *Allowed member types* **Applications**, y asígnalo a la aplicación cliente que deba crear productos.
 
 ### 2.3. Aplicaciones cliente
 
@@ -78,13 +81,14 @@ builder.Services.AddHardenedJwtBearer(options =>
     options.Authority = azureAdOptions.Authority;
     options.Audience = azureAdOptions.Audience;
 });
+builder.Services.AddPermissionPolicies(options => options.ClaimType = ClaimTypes.Role);
 ```
 
 El paquete activa firma, emisor, audiencia y vigencia, y falla al arrancar si el emisor no es una URL absoluta o la audiencia está vacía.
 
 La firma se comprueba con las claves públicas (JWKS) del documento de metadatos de la autoridad configurada.
 
-La suite `tests/EcommerceApi.Tests/JwtBearerTests.cs` se ejecuta en local contra el mismo pipeline de `JwtBearer` con `AddLocalJwtBearer` y un `LocalJwtIssuer` en memoria; entra por el paso compartido de .NET y se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)): valida firma, emisor, audiencia y vigencia sin depender de la red. Esa prueba no sustituye la validación contra Entra ID ni la descarga de JWKS; para el tenant real está [`azure-ad-tests.md`](azure-ad-tests.md).
+La suite `tests/EcommerceApi.Tests/JwtBearerTests.cs` se ejecuta en local contra el mismo pipeline de `JwtBearer` con `AddLocalJwtBearer` y un `LocalJwtIssuer` en memoria; la suite JWT previa a este lote se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)) y valida firma, emisor, audiencia y vigencia. La comprobación del rol `catalog.write` en `POST /api/products` (`403` sin rol, `403` con otro rol y `201` con `catalog.write`) se añadió después y de momento solo se ha ejecutado en local, sin depender de la red. Esa prueba no sustituye la validación contra Entra ID ni la descarga de JWKS; para el tenant real está [`azure-ad-tests.md`](azure-ad-tests.md).
 
 Orden del pipeline:
 
@@ -116,7 +120,7 @@ La política `ApiCors` es denegatoria por defecto: con `Cors:AllowedOrigins` vac
 
 El límite global es de 120 peticiones por minuto y por IP; las escrituras admiten 16 KB de cuerpo y el exceso responde `429` o `413`. El contrato completo y la tabla de límites están en [`api.md`](api.md#7-límites-operativos).
 
-`OrdersController` obtiene la identidad de `ClaimTypes.NameIdentifier`, `oid` o `sub`, y filtra los pedidos por `UserId`. Un pedido de otro usuario devuelve `404` para no revelar su existencia. La autorización granular por scopes (`scp`) y roles (`roles`) **no está implementada**.
+`OrdersController` obtiene la identidad de `ClaimTypes.NameIdentifier`, `oid` o `sub`, y filtra los pedidos por `UserId`. Un pedido de otro usuario devuelve `404` para no revelar su existencia. `POST /api/products` exige el rol de aplicación `catalog.write`; el resto de scopes (`scp`) y roles por endpoint **no está implementado**.
 
 ## 5. Buenas prácticas de seguridad
 
@@ -133,7 +137,7 @@ El límite global es de 120 peticiones por minuto y por IP; las escrituras admit
 |---|---|---|
 | `401` en todos los endpoints | Authority o audience incorrectos | Revisa `AzureAd` y el claim `aud` |
 | `401` con token válido | Token de otro tenant o de otra API | Verifica `tid`, `iss` y `aud` |
-| `403` | Falta de autorización por scopes | Revisa `scp` y `roles`; hoy no se aplican |
+| `403` | Falta el rol de aplicación `catalog.write` en `POST /api/products` | Revisa el claim `roles` y la asignación del rol al cliente |
 | CORS bloqueado | Origen no incluido en la allowlist | Añade el origen exacto en `Cors:AllowedOrigins` |
 | `429` | Límite de peticiones | Espera la ventana de un minuto |
 | `invalid_client` | Client ID incorrecto | Verifica el Application ID |
@@ -146,6 +150,7 @@ El límite global es de 120 peticiones por minuto y por IP; las escrituras admit
 
 - [ ] Application ID URI configurado.
 - [ ] Scopes creados (aunque la API aún no los exija).
+- [ ] Rol de aplicación `catalog.write` creado y asignado al cliente que crea productos.
 - [ ] Aplicación cliente registrada y con permisos.
 - [ ] Admin consent concedido si procede.
 - [ ] Client secret guardado fuera del repositorio.
