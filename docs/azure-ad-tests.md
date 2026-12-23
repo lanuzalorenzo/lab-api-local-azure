@@ -6,6 +6,8 @@ No pegues tokens de producción en sitios externos como jwt.io.
 
 Las pruebas funcionales de la API con el esquema de test (`X-Test-User`) están en [`api.md`](api.md#11-pruebas-manuales).
 
+La suite automatizada `tests/EcommerceApi.Tests/JwtBearerTests.cs` se ejecuta en local con el pipeline real de `JwtBearer` y el emisor local de `LL.Security` `0.4.0`; entra por el paso compartido de .NET y se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). Comprueba token ausente, malformado, firma ajena, `iss`, `aud` y expiración, además del aislamiento de pedidos por `sub`. Usa una clave simétrica en memoria y no descarga JWKS ni valida un token de Entra ID; por eso este documento sigue siendo la prueba manual con tenant real.
+
 ## 1. Variables de entorno
 
 ```bash

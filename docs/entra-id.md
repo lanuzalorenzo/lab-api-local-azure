@@ -84,6 +84,8 @@ El paquete activa firma, emisor, audiencia y vigencia, y falla al arrancar si el
 
 La firma se comprueba con las claves públicas (JWKS) del documento de metadatos de la autoridad configurada.
 
+La suite `tests/EcommerceApi.Tests/JwtBearerTests.cs` se ejecuta en local contra el mismo pipeline de `JwtBearer` con `AddLocalJwtBearer` y un `LocalJwtIssuer` en memoria; entra por el paso compartido de .NET y se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)): valida firma, emisor, audiencia y vigencia sin depender de la red. Esa prueba no sustituye la validación contra Entra ID ni la descarga de JWKS; para el tenant real está [`azure-ad-tests.md`](azure-ad-tests.md).
+
 Orden del pipeline:
 
 ```csharp

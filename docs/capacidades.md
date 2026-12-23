@@ -1,6 +1,6 @@
 # Capacidades y evidencia
 
-> **Estado:** Parcial (2026-12-21). Matriz normalizada a los cinco estados del workspace, con el alcance entre paréntesis cuando importa (`CI`, `local`, `documento`). Queda por comprobar la validación JWT fuera de CI, el hook de secretos opt-in, el despliegue de Service Bus y la capa de pago —red privada, Key Vault y observabilidad—, que sigue en Diseño. El paso que audita las acciones fijadas a SHA está validado en local y en CI. El despliegue de la red y de la API en la capa gratuita se registra en la evidencia de la Fase 1; se retiró el 2026-11-28.
+> **Estado:** Parcial (2026-12-23). Matriz normalizada a los cinco estados del workspace, con el alcance entre paréntesis cuando importa (`CI`, `local`, `documento`). Queda por comprobar la validación JWT contra un tenant real, el hook de secretos opt-in, el despliegue de Service Bus y la capa de pago —red privada, Key Vault y observabilidad—, que sigue en Diseño. El paso que audita las acciones fijadas a SHA está validado en local y en CI. El despliegue de la red y de la API en la capa gratuita se registra en la evidencia de la Fase 1; se retiró el 2026-11-28.
 > **Ámbito:** qué puede afirmarse sobre este repositorio, con qué se comprueba y qué queda fuera.
 > **Evidencia:** `dotnet test`, `.github/workflows/devsecops-ci.yml`, `infra/main.bicep`, `scripts/check-infra-names.py`, `scripts/check-workflow-pins.py` y `docs/`.
 > **Relacionada con:** [Referencia de la API](api.md), [resumen de estado](../README.md#estado-de-seguridad), [capas gratuitas y de pago](plataforma-gratis-y-pago.md), [ADR](adr/README.md).
@@ -29,15 +29,15 @@ python3 scripts/check-workflow-pins.py .github/workflows
 gitleaks detect --source . --redact --verbose --exit-code 2
 ```
 
-Resultado observado el 2026-12-19:
+Resultado observado el 2026-12-23:
 
 | Proyecto de pruebas | Casos | Cobertura de qué |
 |---|---|---|
 | `EcommerceApi.UnitTests` | 53 | Invariantes de dominio y handlers de aplicación |
 | `EcommerceApi.Architecture.Tests` | 7 | Regla de dependencias entre capas |
 | `EcommerceApi.Infrastructure.Tests` | 13 | SQLite, outbox, rollback, consultas, dispatcher y registro |
-| `EcommerceApi.Tests` | 39 | Contrato HTTP, BOLA, CORS, *rate limit*, errores, composición y observabilidad |
-| **Total** | **112** | Sin umbral de cobertura configurado |
+| `EcommerceApi.Tests` | 47 | Contrato HTTP, JWT con emisor local, BOLA, CORS, *rate limit*, errores, composición y observabilidad |
+| **Total** | **120** | Sin umbral de cobertura configurado |
 
 Los recuentos cambian con el código: si actualizas la matriz, ejecuta la
 verificación y ajusta la tabla en el mismo lote.
@@ -57,7 +57,7 @@ verificación y ajusta la tabla en el mismo lote.
 | Cabeceras de seguridad y política de contenido restrictiva | `LL.Security` (`UseSecurityHeaders` con `ContentSecurityPolicy.DenyAll`) | `SecurityHeadersTests` | Validado (CI) |
 | Rate limit global de 120 req/min por IP | `LL.Security` (`AddRemoteIpRateLimiting`; [ADR-0007](adr/0007-rate-limiting.md)) | `ExceedingGlobalLimit_ReturnsTooManyRequests`; carga con k6 en el portfolio | Parcial (local, sin SLO) |
 | Salud anónima en `/health` | `LL.Hosting` (`MapApiHealthChecks`) | `Health_IsAnonymous_ReturnsHealthy` | Validado (CI) |
-| Controles compartidos con versión fijada: `LL.Hosting` `0.1.0`, `LL.Observabilidad` `0.1.1` y `LL.Security` `0.3.0` | [`Directory.Packages.props`](../Directory.Packages.props), [`NuGet.config`](../NuGet.config) | `dotnet restore` desde GitHub Packages en CI | Validado (CI) |
+| Controles compartidos con versión fijada: `LL.Hosting` `0.1.0`, `LL.Observabilidad` `0.1.1` y `LL.Security` `0.4.0` | [`Directory.Packages.props`](../Directory.Packages.props), [`NuGet.config`](../NuGet.config) | `dotnet restore` desde GitHub Packages en CI | Validado (CI) |
 | Credencial de solo lectura para el feed privado `LL.*` | Gestor de secretos local y secreto `LL_PACKAGES_TOKEN` de Dependabot | [`credenciales.md`](credenciales.md); PR #55 generada por Dependabot y fusionada por el flujo automático con los checks en verde | Validado (2026-11-09) |
 | Límite de cuerpo de 16 KB en `POST /api/products` | `[RequestSizeLimit]`; `BadHttpRequestExceptionHandler` conserva el estado | Prueba local con 16 384 y 17 408 bytes contra Kestrel; [evidencia](https://github.com/lanuzalorenzo/portfolio-ciberseguridad-lorenzo/blob/main/laboratorio-final/evidencias/2026-11-12-11-api-body-limit/README.md) | Parcial (local: `POST /api/products` medido; `POST /api/orders` sin medir) |
 
@@ -68,11 +68,11 @@ El contrato completo, incluido el formato de error, está en
 
 | Capacidad | Dónde | Cómo se comprueba | Estado |
 |---|---|---|---|
-| Validación JWT: firma, `iss`, `aud`, `exp`, `nbf` y *clock skew* | `LL.Security` (`AddHardenedJwtBearer`) | Requiere tenant real; ver [azure-ad-tests.md](azure-ad-tests.md) | Parcial (pruebas con doble, sin criptografía real) |
+| Validación JWT: firma, `iss`, `aud`, `exp` y *clock skew* | `LL.Security` (`AddHardenedJwtBearer` en la API y `AddLocalJwtBearer` en las pruebas) | `JwtBearerTests` en local: token válido `200` y rechazo de ausente, malformado, firma ajena, `iss`, `aud` y expirado; entra por el paso compartido `lanuzalorenzo/core/actions/dotnet@v1.12` y se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). El JWKS y un token reales de Entra ID siguen en [azure-ad-tests.md](azure-ad-tests.md) | Parcial (CI, 2026-12-23; tenant real sin ejecutar) |
 | Autorización por propietario (BOLA/IDOR) | `OrdersController`, `GetOrderByIdHandler` | `UserCannotReadAnotherUsersOrder` y `CreateOrder_ReturnsOnlyOwnOrders` | Validado (CI) |
 | `404` en lugar de `403` para pedidos ajenos | `OrdersController.GetOrderById` | La misma prueba | Validado (CI) |
 | DTOs de entrada contra *mass assignment* | `Models/Create*Request.cs` | Revisión de código; `Id` no es asignable | Validado (CI) |
-| Sin cabecera `Server` (huella del servidor web) | `LL.Security` `0.3.0`, dentro de `UseSecurityHeaders` | `ServerHeaderTests` fija la opción; job `container-security`: `scripts/check-server-header.sh` contra el contenedor | Validado (CI, 2026-11-09) |
+| Sin cabecera `Server` (huella del servidor web) | `LL.Security`, dentro de `UseSecurityHeaders` | `ServerHeaderTests` fija la opción; job `container-security`: `scripts/check-server-header.sh` contra el contenedor | Validado (CI, 2026-11-09) |
 | Escaneo de secretos sobre historial completo | Acción `gitleaks` de [`core`](https://github.com/lanuzalorenzo/core), en el job `secret-scanning` de `.github/workflows/devsecops-ci.yml` | Ejecución en GitHub Actions | Validado (CI) |
 | Acciones de terceros fijadas a SHA completo | `.github/workflows/*.yml` y `scripts/check-workflow-pins.py` | Paso del job `build-and-test`; 29 referencias, 20 por SHA, 9 propias por etiqueta y 0 hallazgos en local y en el [run 50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) (2026-12-21) | Validado (CI) |
 | Aviso de secretos antes del commit (hook local) | `scripts/hooks/pre-commit` | `scripts/install-git-hooks.sh --check` (instalación y versión) y `gitleaks git --staged` sobre un cambio preparado | Parcial: opt-in por clon, no lo impone la plataforma |
@@ -81,10 +81,15 @@ El contrato completo, incluido el formato de error, está en
 | Escaneo de imagen y verificación de usuario no-root | Workflow, job `container-security` | `docker run --entrypoint id ... -u` distinto de `0` | Validado (CI) |
 | Threat model STRIDE y OWASP API Top 10 | [threat-model-appsec.md](threat-model-appsec.md) | Revisión del documento | Validado (documento) |
 
-La validación JWT no se ejecuta en CI: `tests/EcommerceApi.Tests/ApiFactory.cs`
-sustituye el esquema por `TestAuthHandler`. Lo que las pruebas demuestran es la
-autorización por usuario, no la criptografía de `JwtBearer`. Ese matiz es
-importante y está en el threat model como `Parcial` en *Information Disclosure*.
+La mayoría de las pruebas de integración sustituyen el esquema por
+`TestAuthHandler` para fijar el usuario. La suite `JwtBearerTests` usa el
+pipeline real de `JwtBearer` con `AddLocalJwtBearer` y un emisor de clave
+simétrica en memoria: en local demuestra firma, `iss`, `aud` y vigencia, pero
+no la federación con Entra ID ni la descarga de JWKS. Entra en el pipeline por
+el paso compartido `lanuzalorenzo/core/actions/dotnet@v1.12`, que ejecuta
+`dotnet test EcommerceApi.sln`; queda pendiente un run verde en CI. Ese límite
+se mantiene en `Parcial` y en el threat model como *Information Disclosure*
+pendiente del tenant real.
 
 ### 2.3. Arquitectura
 
@@ -160,7 +165,7 @@ Lista deliberada. Sirve para no arrastrar afirmaciones que el código no sostien
 | «Implementé microservicios con Service Bus» | «Implementé un monolito modular con outbox transaccional sobre SQLite, reintentos y *dead-letter*, y un consumidor idempotente; el adaptador de Service Bus está escrito y no desplegado» |
 | «Arquitectura en Azure» | «Desplegué la red de la plantilla Bicep y ejecuté la API en Container Apps; la capa privada —Key Vault, Private Endpoints, App Service— sigue en Diseño» |
 | «Clean Architecture» | «Arquitectura por capas con inversión de dependencias, verificada con pruebas que fallan si se rompe la dirección» |
-| «Alta cobertura de tests» | «112 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP; sin umbral de cobertura» |
+| «Alta cobertura de tests» | «120 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP, incluida la validación JWT con emisor local; sin umbral de cobertura» |
 | «API segura» | «Validación JWT con `JwtBearer`, autorización por propietario con `404` anti-enumeración, CORS denegado por defecto y *rate limiting* de laboratorio» |
 
 La forma general: **verbo + artefacto + límite**. Si falta el límite, la frase

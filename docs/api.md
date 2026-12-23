@@ -66,9 +66,11 @@ Autorización:
 - Un pedido de otro usuario responde `404`, no `403`, para no revelar su
   existencia (protección frente a enumeración de objetos).
 
-Cómo obtener un token de laboratorio: [docs/azure-ad-tests.md](azure-ad-tests.md).
-El flujo interactivo con PKCE lo ejecuta el cliente; este repositorio no lo
-implementa.
+La suite `JwtBearerTests` ejecuta ese pipeline en local con el emisor local de
+`LL.Security` (`AddLocalJwtBearer`); entra por el paso compartido de .NET y se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). No descarga JWKS ni valida un token real de
+Entra ID. Cómo obtener un token de laboratorio y probar el tenant real está en
+[docs/azure-ad-tests.md](azure-ad-tests.md). El flujo interactivo con PKCE lo
+ejecuta el cliente; este repositorio no lo implementa.
 
 ## 3. Endpoints
 

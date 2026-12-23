@@ -102,7 +102,7 @@ Estado: **Diseño**, no despliegue. No hay suscripción, ni OIDC activo, ni iden
 | Riesgo | Estado | Evidencia / limitación |
 |---|---|---|
 | **API1 BOLA** | Mitigado | `OrdersController` filtra por `UserId`; prueba `UserCannotReadAnotherUsersOrder` |
-| **API2 Broken Authentication** | Mitigado | Entra ID + validación JWT; no se gestionan contraseñas |
+| **API2 Broken Authentication** | Mitigado | Entra ID + validación JWT; `JwtBearerTests` cubre en local firma, emisor, audiencia y vigencia con el emisor local del paquete; la suite se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)); tenant real pendiente; no se gestionan contraseñas |
 | **API3 Broken Object Property Level Authorization** | Mitigado | `CreateProductRequest` y `CreateOrderRequest`; `Id`, `Total` y `UserId` no se aceptan del cliente |
 | **API4 Unrestricted Resource Consumption** | Parcial | Rate limit y límite de cuerpo; sin cuotas por usuario ni WAF |
 | **API5 Broken Function Level Authorization** | Pendiente | No hay políticas por scopes/roles; todos los endpoints requieren solo autenticación |

@@ -53,7 +53,7 @@ Resumen; el detalle con pruebas y límites está en [`docs/capacidades.md`](docs
 
 | Control | Estado |
 |---|---|
-| Validación JWT y autorización por usuario | Parcial: la criptografía requiere un token real; el doble de pruebas no la cubre |
+| Validación JWT y autorización por usuario | Parcial (CI, 2026-12-23): firma, `iss`, `aud` y vigencia con emisor local en `JwtBearerTests`, ejecutada en el pipeline compartido de .NET (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)); token y JWKS reales de Entra ID pendientes |
 | BOLA/IDOR, *mass assignment*, CORS, *rate limit* y límites | Validado (CI) |
 | Aviso de secretos antes del commit (hook local) | Parcial: opt-in por clon |
 | Acciones de terceros fijadas a SHA completo | Validado (CI, 2026-12-21): 29 referencias con 0 hallazgos; paso del job `build-and-test` en el run [50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) |
@@ -129,7 +129,7 @@ docker build --secret id=github_token,env=GH_PACKAGES_TOKEN -t ecommerce-api -f 
 dotnet test EcommerceApi.sln
 ```
 
-Cuatro suites (dominio y handlers, arquitectura, infraestructura sobre SQLite e integración HTTP): **112 pruebas**. Las de integración usan un esquema de autenticación de test y cada factory crea su propia base temporal. El desglose está en [`docs/capacidades.md`](docs/capacidades.md#1-verificación-en-un-bloque).
+Cuatro suites (dominio y handlers, arquitectura, infraestructura sobre SQLite e integración HTTP): **120 pruebas**. La mayoría de las de integración usan un esquema de autenticación de test; `JwtBearerTests` usa el pipeline real con emisor local y cada factory crea su propia base temporal. El desglose está en [`docs/capacidades.md`](docs/capacidades.md#1-verificación-en-un-bloque).
 
 ### Hook local de secretos
 
@@ -180,7 +180,7 @@ docker run --rm -p 8080:8080 -v ecommerce-data:/app/data ecommerce-api
 
 El registro en el directorio, los scopes, la configuración que lee la API y los errores comunes están en [`docs/entra-id.md`](docs/entra-id.md). Las pruebas con tokens reales y BOLA con dos identidades, en [`docs/azure-ad-tests.md`](docs/azure-ad-tests.md).
 
-La API valida `issuer`, `audience`, `lifetime` y firma. La autorización granular por scopes/roles está documentada como trabajo pendiente; hoy todos los endpoints requieren un usuario autenticado y los pedidos se filtran por identidad.
+La API valida `issuer`, `audience`, `lifetime` y firma. La suite `JwtBearerTests` recorre ese pipeline en local con el emisor local de `LL.Security` y entra por el paso compartido de .NET, que ejecuta `dotnet test EcommerceApi.sln`; validado en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). El tenant real y sus claves JWKS se comprueban aparte con [`docs/azure-ad-tests.md`](docs/azure-ad-tests.md). La autorización granular por scopes/roles está documentada como trabajo pendiente; hoy todos los endpoints requieren un usuario autenticado y los pedidos se filtran por identidad.
 
 ## Pipeline DevSecOps
 
