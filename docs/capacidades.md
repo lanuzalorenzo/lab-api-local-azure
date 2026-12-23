@@ -1,6 +1,6 @@
 # Capacidades y evidencia
 
-> **Estado:** Parcial (2026-12-23). Matriz normalizada a los cinco estados del workspace, con el alcance entre paréntesis cuando importa (`CI`, `local`, `documento`). Queda por comprobar la validación JWT contra un tenant real, el escaneo DAST activo y con tenant real/JWKS, el hook de secretos opt-in, el despliegue de Service Bus y la capa de pago —red privada, Key Vault y observabilidad—, que sigue en Diseño. El paso que audita las acciones fijadas a SHA está validado en local y en CI; el baseline DAST autenticado con 9 operaciones está validado en local el 2026-12-23, sin CI todavía. El despliegue de la red y de la API en la capa gratuita se registra en la evidencia de la Fase 1; se retiró el 2026-11-28.
+> **Estado:** Parcial (2026-12-23). Matriz normalizada a los cinco estados del workspace, con el alcance entre paréntesis cuando importa (`CI`, `local`, `documento`). Queda por comprobar la validación JWT contra un tenant real, el escaneo DAST activo y con tenant real/JWKS, el hook de secretos opt-in, el despliegue de Service Bus y la capa de pago —red privada, Key Vault y observabilidad—, que sigue en Diseño. El paso que audita las acciones fijadas a SHA está validado en local y en CI; el baseline DAST autenticado con 9 operaciones y el límite de cuerpo en pedidos están validados en local el 2026-12-23, sin CI todavía. El despliegue de la red y de la API en la capa gratuita se registra en la evidencia de la Fase 1; se retiró el 2026-11-28.
 > **Ámbito:** qué puede afirmarse sobre este repositorio, con qué se comprueba y qué queda fuera.
 > **Evidencia:** `dotnet test`, `.github/workflows/devsecops-ci.yml`, `infra/main.bicep`, `scripts/check-infra-names.py`, `scripts/check-workflow-pins.py` y `docs/`.
 > **Relacionada con:** [Referencia de la API](api.md), [resumen de estado](../README.md#estado-de-seguridad), [capas gratuitas y de pago](plataforma-gratis-y-pago.md), [ADR](adr/README.md).
@@ -43,8 +43,8 @@ Resultado observado el 2026-12-23:
 | `EcommerceApi.UnitTests` | 53 | Invariantes de dominio y handlers de aplicación |
 | `EcommerceApi.Architecture.Tests` | 7 | Regla de dependencias entre capas |
 | `EcommerceApi.Infrastructure.Tests` | 13 | SQLite, outbox, rollback, consultas, dispatcher y registro |
-| `EcommerceApi.Tests` | 75 | Contrato HTTP, JWT RS256 con emisor local y clave RSA generada, scopes y roles por endpoint, BOLA, CORS, *rate limit*, errores, composición y observabilidad |
-| **Total** | **148** | Sin umbral de cobertura configurado |
+| `EcommerceApi.Tests` | 78 | Contrato HTTP, JWT RS256 con emisor local y clave RSA generada, scopes y roles por endpoint, BOLA, CORS, *rate limit*, límite de cuerpo con Kestrel en proceso, errores, composición y observabilidad |
+| **Total** | **151** | Sin umbral de cobertura configurado |
 
 Los recuentos cambian con el código: si actualizas la matriz, ejecuta la
 verificación y ajusta la tabla en el mismo lote.
@@ -63,11 +63,11 @@ verificación y ajusta la tabla en el mismo lote.
 | CORS con denegación por defecto | `LL.Security` (`AddDenyByDefaultCors`) | `AllowedOrigin_ReceivesCorsHeader`, `UnknownOrigin_DoesNotReceiveCorsHeader` | Validado (CI) |
 | Cabeceras de seguridad y política de contenido restrictiva | `LL.Security` (`UseSecurityHeaders` con `ContentSecurityPolicy.DenyAll`) y `SecurityHeadersOptions.Headers` con `Cross-Origin-Resource-Policy: same-origin` | `SecurityHeadersTests` (CSP y CORP) | Parcial (CI para las cabeceras previas; CORP local, pendiente de CI) |
 | DAST autenticado (baseline ZAP) | `tests/dast/`, `scripts/run-dast-authenticated.sh` y `.github/workflows/dast.yml` | `check_contract.py`, `check_auth_matrix.py` (25 comprobaciones), ZAP `zap-api-scan.py -S` con imagen fijada por digest y `check_zap_coverage.py` (9/9 operaciones `2xx`) | Parcial (local, 2026-12-23): 0 FAIL, 0 WARN y 1 INFO justificado; escaneo activo, tenant real/JWKS y CI pendientes |
-| Rate limit global de 120 req/min por IP | `LL.Security` (`AddRemoteIpRateLimiting`; [ADR-0007](adr/0007-rate-limiting.md)) | `ExceedingGlobalLimit_ReturnsTooManyRequests`; carga con k6 en el portfolio | Parcial (local, sin SLO) |
+| Rate limit global de 120 req/min por IP | `LL.Security` (`AddRemoteIpRateLimiting`; [ADR-0007](adr/0007-rate-limiting.md)) | `ExceedingGlobalLimit_ReturnsTooManyRequests`; carga con k6 en el portfolio | Validado (local y CI, sin SLO) |
 | Salud anónima en `/health` | `LL.Hosting` (`MapApiHealthChecks`) | `Health_IsAnonymous_ReturnsHealthy` | Validado (CI) |
 | Controles compartidos con versión fijada: `LL.Hosting` `0.1.0`, `LL.Observabilidad` `0.1.1` y `LL.Security` `0.4.0` | [`Directory.Packages.props`](../Directory.Packages.props), [`NuGet.config`](../NuGet.config) | `dotnet restore` desde GitHub Packages en CI | Validado (CI) |
 | Credencial de solo lectura para el feed privado `LL.*` | Gestor de secretos local y secreto `LL_PACKAGES_TOKEN` de Dependabot | [`credenciales.md`](credenciales.md); PR #55 generada por Dependabot y fusionada por el flujo automático con los checks en verde | Validado (2026-11-09) |
-| Límite de cuerpo de 16 KB en `POST /api/products` | `[RequestSizeLimit]`; `BadHttpRequestExceptionHandler` conserva el estado | Prueba local con 16 384 y 17 408 bytes contra Kestrel; [evidencia](https://github.com/lanuzalorenzo/portfolio-ciberseguridad-lorenzo/blob/main/laboratorio-final/evidencias/2026-11-12-11-api-body-limit/README.md) | Parcial (local: `POST /api/products` medido; `POST /api/orders` sin medir) |
+| Límite de cuerpo de 16 KB en `POST /api/products` y `POST /api/orders` | `[RequestSizeLimit]`; `BadHttpRequestExceptionHandler` conserva el estado | `RequestBodyLimitTests` con Kestrel en proceso (`201` a 16 384 bytes y `413` a 17 408 en pedidos); pruebas locales contra Kestrel y [evidencia de pedidos](https://github.com/lanuzalorenzo/portfolio-ciberseguridad-lorenzo/blob/main/laboratorio-final/evidencias/2026-12-23-11-api-orders-limits/README.md) y [de catálogo](https://github.com/lanuzalorenzo/portfolio-ciberseguridad-lorenzo/blob/main/laboratorio-final/evidencias/2026-11-12-11-api-body-limit/README.md) | Parcial (local: ambos endpoints medidos; CI pendiente) |
 
 El contrato completo, incluido el formato de error, está en
 [docs/api.md](api.md).
@@ -178,7 +178,7 @@ Lista deliberada. Sirve para no arrastrar afirmaciones que el código no sostien
 | «Implementé microservicios con Service Bus» | «Implementé un monolito modular con outbox transaccional sobre SQLite, reintentos y *dead-letter*, y un consumidor idempotente; el adaptador de Service Bus está escrito y no desplegado» |
 | «Arquitectura en Azure» | «Desplegué la red de la plantilla Bicep y ejecuté la API en Container Apps; la capa privada —Key Vault, Private Endpoints, App Service— sigue en Diseño» |
 | «Clean Architecture» | «Arquitectura por capas con inversión de dependencias, verificada con pruebas que fallan si se rompe la dirección» |
-| «Alta cobertura de tests» | «148 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP, incluida la validación JWT RS256 con emisor local y la autorización por scopes y roles; sin umbral de cobertura» |
+| «Alta cobertura de tests» | «151 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP, incluida la validación JWT RS256 con emisor local, la autorización por scopes y roles y el límite de cuerpo con Kestrel; sin umbral de cobertura» |
 | «API segura» | «Validación JWT con `JwtBearer` y allowlist RS256, autorización por propietario con `404` anti-enumeración, scopes y roles por endpoint (`catalog.read`, `catalog.write`, `orders.read`, `orders.write`, `mcp.read`), CORS denegado por defecto y *rate limiting* de laboratorio» |
 
 La forma general: **verbo + artefacto + límite**. Si falta el límite, la frase
