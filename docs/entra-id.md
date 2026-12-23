@@ -12,8 +12,8 @@ Los valores sensibles no se guardan en el repositorio: usa `appsettings.Developm
 | **Client ID** | Identificador público del registro de la API en ese directorio |
 | **Audience** | Application ID URI, por ejemplo `api://<client-id>` |
 | **Authority** | `https://login.microsoftonline.com/<tenant-id>/v2.0` |
-| **Scope** | Permiso granular que expone la API; hoy no se aplica en la autorización |
-| **Rol de aplicación** | Permiso de aplicación que viaja en el claim `roles`; `POST /api/products` exige `catalog.write` |
+| **Scope** | Permiso granular de usuario o aplicación delegada; viaja en el claim `scp` separado por espacios y la API exige el nombre exacto |
+| **Rol de aplicación** | Permiso de aplicación que viaja en el claim `roles`; la API acepta el mismo nombre que el scope para tokens `client_credentials` |
 | **JWT** | Token firmado; los *claims* son los datos que lleva dentro (`iss`, `aud`, `exp`, `oid`/`sub`, `scp`, `roles`) |
 
 ## 2. Registro de la aplicación
@@ -34,16 +34,19 @@ Al terminar, **Overview** muestra el **Tenant ID** (Directory ID) y el **Client 
 
 1. Ve a **Expose an API**.
 2. En *Application ID URI*, selecciona **Set**. Azure propone `api://<client-id>`; puedes usar algo legible como `api://ecommerce-api`.
-3. En *Scopes defined by this API*, crea los permisos que necesite el cliente. Por ejemplo:
+3. En *Scopes defined by this API*, crea los permisos que use la API:
 
 | Scope | Para qué |
 |---|---|
-| `order.read` | Leer pedidos |
-| `order.write` | Crear y modificar pedidos |
+| `catalog.read` | Leer catálogo (`GET /api/products`, `GET /api/products/{id}`) |
+| `catalog.write` | Crear productos (`POST /api/products`) |
+| `orders.read` | Leer pedidos y consumir SSE (`GET /api/orders`, `GET /api/orders/{id}`, `GET /api/pedidos/{id}/eventos`) |
+| `orders.write` | Crear pedidos (`POST /api/orders`) |
+| `mcp.read` | Invocar las tools de solo lectura de `/mcp` |
 
-Los scopes resultantes tienen la forma `api://ecommerce-api/order.read`. **La API no valida scopes todavía**: cualquier token válido accede a los endpoints que solo exigen autenticación. Están registrados para dejar preparada la autorización granular.
+Los scopes resultantes tienen la forma `api://ecommerce-api/catalog.read`. La API exige el nombre exacto en `scp` para tokens delegados o como rol en `roles` para tokens de aplicación; sin el permiso correspondiente responde `403` y no hay implicación entre permisos (por ejemplo, `orders.write` no permite leer pedidos).
 
-La escritura de catálogo (`POST /api/products`) sí exige el rol de aplicación `catalog.write` en el claim `roles`; el resto de endpoints aún no valida scopes ni roles. Para concederlo, crea en **App roles** un rol con *Value* `catalog.write` y *Allowed member types* **Applications**, y asígnalo a la aplicación cliente que deba crear productos.
+Para conceder permisos a un cliente con `client_credentials`, crea en **App roles** roles con *Value* igual al permiso (`catalog.read`, `catalog.write`, `orders.read`, `orders.write`, `mcp.read`), *Allowed member types* **Applications**, y asígnalos solo a los clientes que deban usarlos.
 
 ### 2.3. Aplicaciones cliente
 
@@ -73,7 +76,7 @@ Para una aplicación frontend (cliente público), configura los **Redirect URIs*
 
 `appsettings.json` solo contiene placeholders (`YOUR_TENANT_ID`, `YOUR_API_CLIENT_ID`). La API arranca con ellos, pero registra una advertencia y no valida tokens reales hasta que se configure un tenant.
 
-La validación la registra el paquete `LL.Security`; el host solo aporta emisor y audiencia:
+La validación la registra el paquete `LL.Security`; el host aporta emisor y audiencia y fija la allowlist de algoritmos:
 
 ```csharp
 builder.Services.AddHardenedJwtBearer(options =>
@@ -81,14 +84,28 @@ builder.Services.AddHardenedJwtBearer(options =>
     options.Authority = azureAdOptions.Authority;
     options.Audience = azureAdOptions.Audience;
 });
+// LL.Security 0.4.0 no expone ValidAlgorithms en HardenedJwtBearerOptions.
+builder.Services.PostConfigure<JwtBearerOptions>(
+    JwtBearerDefaults.AuthenticationScheme,
+    options =>
+    {
+        var validation = options.TokenValidationParameters;
+        validation.ValidAlgorithms = [SecurityAlgorithms.RsaSha256];
+        validation.RequireSignedTokens = true;
+        validation.ValidateIssuerSigningKey = true;
+        validation.ValidateIssuer = true;
+        validation.ValidateAudience = true;
+        validation.ValidateLifetime = true;
+    });
 builder.Services.AddPermissionPolicies(options => options.ClaimType = ClaimTypes.Role);
+builder.Services.AddApiScopePolicies();
 ```
 
-El paquete activa firma, emisor, audiencia y vigencia, y falla al arrancar si el emisor no es una URL absoluta o la audiencia está vacía.
+El paquete activa firma, emisor, audiencia y vigencia, y falla al arrancar si el emisor no es una URL absoluta o la audiencia está vacía. El `PostConfigure` fija explícitamente `RS256` como único algoritmo aceptado: rechaza `alg:none`, HS256 y un `alg` manipulado, además de mantener activas las validaciones de firma, emisor, audiencia y vigencia.
 
 La firma se comprueba con las claves públicas (JWKS) del documento de metadatos de la autoridad configurada.
 
-La suite `tests/EcommerceApi.Tests/JwtBearerTests.cs` se ejecuta en local contra el mismo pipeline de `JwtBearer` con `AddLocalJwtBearer` y un `LocalJwtIssuer` en memoria; la suite JWT previa a este lote se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)) y valida firma, emisor, audiencia y vigencia. La comprobación del rol `catalog.write` en `POST /api/products` (`403` sin rol, `403` con otro rol y `201` con `catalog.write`) se añadió después y de momento solo se ha ejecutado en local, sin depender de la red. Esa prueba no sustituye la validación contra Entra ID ni la descarga de JWKS; para el tenant real está [`azure-ad-tests.md`](azure-ad-tests.md).
+La suite `tests/EcommerceApi.Tests/JwtBearerTests.cs` se ejecuta en local contra el mismo pipeline de `JwtBearer` con un emisor RSA local de clave generada para RS256 y el `LocalJwtIssuer` de `LL.Security` para el caso HS256 rechazado; la suite JWT previa a este lote se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)) y valida firma, emisor, audiencia y vigencia. La allowlist `RS256`, el rechazo de `alg:none`, HS256 y `alg` manipulado, y la matriz de scopes/roles en `scp` o `roles` se añadieron después y solo se han ejecutado en local, sin depender de la red ni de JWKS; ese lote está pendiente de CI. Esa prueba no sustituye la validación contra Entra ID ni la descarga de JWKS; para el tenant real está [`azure-ad-tests.md`](azure-ad-tests.md).
 
 Orden del pipeline:
 
@@ -120,7 +137,7 @@ La política `ApiCors` es denegatoria por defecto: con `Cors:AllowedOrigins` vac
 
 El límite global es de 120 peticiones por minuto y por IP; las escrituras admiten 16 KB de cuerpo y el exceso responde `429` o `413`. El contrato completo y la tabla de límites están en [`api.md`](api.md#7-límites-operativos).
 
-`OrdersController` obtiene la identidad de `ClaimTypes.NameIdentifier`, `oid` o `sub`, y filtra los pedidos por `UserId`. Un pedido de otro usuario devuelve `404` para no revelar su existencia. `POST /api/products` exige el rol de aplicación `catalog.write`; el resto de scopes (`scp`) y roles por endpoint **no está implementado**.
+`OrdersController` obtiene la identidad de `ClaimTypes.NameIdentifier`, `oid` o `sub`, y filtra los pedidos por `UserId`. Un pedido de otro usuario devuelve `404` para no revelar su existencia. La matriz de permisos exige el nombre exacto en `scp` o `roles`: `catalog.read` en lecturas de catálogo, `catalog.write` en `POST /api/products`, `orders.read` en pedidos y SSE, `orders.write` en `POST /api/orders` y `mcp.read` en `/mcp`; sin permiso la respuesta es `403`. Esta matriz está probada en local con el pipeline real de `JwtBearer`, pendiente de CI y de validación con un tenant real.
 
 ## 5. Buenas prácticas de seguridad
 
@@ -137,7 +154,7 @@ El límite global es de 120 peticiones por minuto y por IP; las escrituras admit
 |---|---|---|
 | `401` en todos los endpoints | Authority o audience incorrectos | Revisa `AzureAd` y el claim `aud` |
 | `401` con token válido | Token de otro tenant o de otra API | Verifica `tid`, `iss` y `aud` |
-| `403` | Falta el rol de aplicación `catalog.write` en `POST /api/products` | Revisa el claim `roles` y la asignación del rol al cliente |
+| `403` | Falta el scope o rol exigido por el endpoint (`catalog.read`, `catalog.write`, `orders.read`, `orders.write` o `mcp.read`) | Revisa el claim `scp` o `roles` del token y la asignación del permiso |
 | CORS bloqueado | Origen no incluido en la allowlist | Añade el origen exacto en `Cors:AllowedOrigins` |
 | `429` | Límite de peticiones | Espera la ventana de un minuto |
 | `invalid_client` | Client ID incorrecto | Verifica el Application ID |
@@ -149,8 +166,7 @@ El límite global es de 120 peticiones por minuto y por IP; las escrituras admit
 ## 7. Checklist
 
 - [ ] Application ID URI configurado.
-- [ ] Scopes creados (aunque la API aún no los exija).
-- [ ] Rol de aplicación `catalog.write` creado y asignado al cliente que crea productos.
+- [ ] Scopes y roles de aplicación creados para la matriz que use la API (`catalog.read`, `catalog.write`, `orders.read`, `orders.write`, `mcp.read`).
 - [ ] Aplicación cliente registrada y con permisos.
 - [ ] Admin consent concedido si procede.
 - [ ] Client secret guardado fuera del repositorio.

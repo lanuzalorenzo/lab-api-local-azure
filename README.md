@@ -43,8 +43,8 @@ Las decisiones estructurales, sus alternativas y la evidencia de cada patrón es
 ### Flujo de autorización
 
 1. El cliente obtiene un token de Entra ID.
-2. `JwtBearer` valida firma, emisor, audiencia, expiración y *clock skew* (el margen de desfase entre relojes).
-3. `POST /api/products` exige además el rol de aplicación `catalog.write`; sin él responde `403`. La lectura del catálogo solo exige autenticación.
+2. `JwtBearer` valida firma, emisor, audiencia, expiración, *clock skew* (el margen de desfase entre relojes) y la allowlist `RS256`; rechaza `alg:none`, HS256 y cualquier otro algoritmo.
+3. Cada endpoint exige su permiso exacto en el claim `scp` (scopes, separados por espacios) o en `roles` (roles de aplicación): `catalog.read` en lecturas de catálogo, `catalog.write` en `POST /api/products`, `orders.read` en pedidos y SSE, `orders.write` en `POST /api/orders` y `mcp.read` en `/mcp`. Sin permiso responde `403`; no hay implicación entre permisos.
 4. `OrdersController` resuelve la identidad del usuario y solo devuelve sus pedidos.
 5. Un pedido de otro usuario responde `404` para evitar enumeración de objetos.
 
@@ -54,7 +54,7 @@ Resumen; el detalle con pruebas y límites está en [`docs/capacidades.md`](docs
 
 | Control | Estado |
 |---|---|
-| Validación JWT y autorización por usuario | Parcial (CI para la suite previa, 2026-12-23): firma, `iss`, `aud` y vigencia con emisor local en `JwtBearerTests`, ejecutada en el pipeline compartido de .NET (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)); autorización por rol `catalog.write` probada en local, pendiente de CI; token y JWKS reales de Entra ID pendientes |
+| Validación JWT y autorización por usuario | Parcial (CI para la suite previa, 2026-12-23): firma, `iss`, `aud`, vigencia y rechazo de tokens inválidos en `JwtBearerTests`, ejecutada en el pipeline compartido de .NET (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)); la allowlist RS256 (`alg:none`, HS256 y `alg` manipulado rechazados), los scopes/roles por endpoint y la matriz de permisos se añadieron después y solo se han ejecutado en local, pendientes de CI; token y JWKS reales de Entra ID pendientes |
 | BOLA/IDOR, *mass assignment*, CORS, *rate limit* y límites | Validado (CI) |
 | Aviso de secretos antes del commit (hook local) | Parcial: opt-in por clon |
 | Acciones de terceros fijadas a SHA completo | Validado (CI, 2026-12-21): 29 referencias con 0 hallazgos; paso del job `build-and-test` en el run [50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) |
@@ -63,7 +63,7 @@ Resumen; el detalle con pruebas y límites está en [`docs/capacidades.md`](docs
 | Outbox transaccional y consumidor idempotente | Validado (CI, local) |
 | Publicación en Service Bus (emulador local) | Parcial: emulador local, sin namespace real |
 | Function desplegada | Diseño |
-| Autorización por rol (BFLA) y scopes | Parcial (local, 2026-12-23): `POST /api/products` exige el rol de aplicación `catalog.write` (`403` sin él); `GET /api/products` y pedidos exigen solo autenticación; scopes y roles por endpoint pendientes |
+| Autorización por scope o rol (BFLA) | Parcial (local, 2026-12-23): todos los endpoints de negocio y `/mcp` exigen un permiso exacto (`catalog.read`, `catalog.write`, `orders.read`, `orders.write`, `mcp.read`) en `scp` o `roles`; `403` sin permiso y `200`/`201` con scope o rol probados en local; CI y tenant real pendientes |
 | Despliegue real en Azure | Parcial: red y API desplegadas el 2026-11-26 y retiradas el 2026-11-28; la capa de pago sigue en Diseño |
 
 > **Criterio de rigor:** los estados son los cinco del workspace —Validado, Parcial, Runbook preparado, Diseño y Pendiente—. El paréntesis dice dónde se comprobó (`CI`, `local`, `documento`) y no crea un estado nuevo. «Diseño» no es una validación y «Pendiente» no se presenta como terminado.
@@ -130,7 +130,7 @@ docker build --secret id=github_token,env=GH_PACKAGES_TOKEN -t ecommerce-api -f 
 dotnet test EcommerceApi.sln
 ```
 
-Cuatro suites (dominio y handlers, arquitectura, infraestructura sobre SQLite e integración HTTP): **125 pruebas**. La mayoría de las de integración usan un esquema de autenticación de test; `JwtBearerTests` usa el pipeline real con emisor local y cada factory crea su propia base temporal. El desglose está en [`docs/capacidades.md`](docs/capacidades.md#1-verificación-en-un-bloque).
+Cuatro suites (dominio y handlers, arquitectura, infraestructura sobre SQLite e integración HTTP): **147 pruebas**. La mayoría de las de integración usan un esquema de autenticación de test; `JwtBearerTests` usa el pipeline real con emisor RSA local y cada factory crea su propia base temporal. El desglose está en [`docs/capacidades.md`](docs/capacidades.md#1-verificación-en-un-bloque).
 
 ### Hook local de secretos
 
@@ -181,7 +181,7 @@ docker run --rm -p 8080:8080 -v ecommerce-data:/app/data ecommerce-api
 
 El registro en el directorio, los scopes, la configuración que lee la API y los errores comunes están en [`docs/entra-id.md`](docs/entra-id.md). Las pruebas con tokens reales y BOLA con dos identidades, en [`docs/azure-ad-tests.md`](docs/azure-ad-tests.md).
 
-La API valida `issuer`, `audience`, `lifetime` y firma. La suite `JwtBearerTests` recorre ese pipeline en local con el emisor local de `LL.Security` y entra por el paso compartido de .NET, que ejecuta `dotnet test EcommerceApi.sln`; la suite JWT previa a este lote se validó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). El tenant real y sus claves JWKS se comprueban aparte con [`docs/azure-ad-tests.md`](docs/azure-ad-tests.md). `POST /api/products` exige el rol de aplicación `catalog.write` (`403` sin él) y está probado en local con el emisor local, pendiente de CI; el resto de endpoints requiere usuario autenticado, los pedidos se filtran por identidad y la matriz completa de scopes y roles por endpoint sigue pendiente.
+La API valida `issuer`, `audience`, `lifetime`, firma y allowlist `RS256`: rechaza `alg:none`, HS256 y cualquier `alg` manipulado. La suite `JwtBearerTests` recorre ese pipeline en local con un emisor RSA de clave generada y entra por el paso compartido de .NET, que ejecuta `dotnet test EcommerceApi.sln`; la suite JWT previa a este lote se validó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). El tenant real y sus claves JWKS se comprueban aparte con [`docs/azure-ad-tests.md`](docs/azure-ad-tests.md). Cada endpoint exige su permiso exacto en `scp` o `roles`: `catalog.read` en lecturas de catálogo, `catalog.write` en `POST /api/products`, `orders.read` en pedidos y SSE, `orders.write` en `POST /api/orders` y `mcp.read` en `/mcp`; la matriz y la allowlist se probaron en local con el pipeline real de `JwtBearer` y quedan pendientes de CI y de un tenant real. Los pedidos se filtran por identidad y un pedido ajeno responde `404`.
 
 ## Pipeline DevSecOps
 
@@ -259,7 +259,7 @@ La política de dependencias, los plazos por severidad y el estado del primer lo
 - SQLite de laboratorio: un solo escritor, sin backups ni alta disponibilidad, y esquema con `CREATE TABLE IF NOT EXISTS`, sin migraciones versionadas.
 - Service Bus y la Function no están desplegados: el publicador por defecto registra el mensaje en lugar de entregarlo a un broker.
 - El outbox es *at-least-once*: la garantía efectiva depende de la idempotencia del consumidor, que sí está probada.
-- Sin microservicios, sin scopes ni una matriz completa de roles por endpoint (solo `POST /api/products` exige el rol `catalog.write`) y sin WAF/API Management desplegado (APIM tiene plantilla y runbook opt-in, todavía sin desplegar).
+- Sin microservicios, sin WAF/API Management desplegado (APIM tiene plantilla y runbook opt-in, todavía sin desplegar) y sin validación contra un tenant real de Entra ID: la matriz de scopes/roles y la allowlist RS256 están probadas en local con claves y emisores de prueba.
 - Con una prueba puntual de carga, sin caos ni prueba de resistencia; la capa de pago de la plantilla Bicep no se ha desplegado y su validación es estática.
 - La gobernanza de `main` se apoya en PR y ocho checks, sin revisor humano; el detalle está en [`docs/repo-governance.md`](docs/repo-governance.md).
 

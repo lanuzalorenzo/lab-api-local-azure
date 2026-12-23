@@ -34,14 +34,14 @@ STRIDE agrupa las amenazas en seis familias: suplantación de identidad, manipul
 
 | Categoría | Amenaza | Control actual | Estado |
 |---|---|---|---|
-| **Spoofing** | Token falsificado o expirado | `JwtBearer` valida firma (JWKS), `iss`, `aud`, `exp` y `nbf` | Implementado |
+| **Spoofing** | Token falsificado o expirado | `JwtBearer` valida firma (JWKS), `iss`, `aud`, `exp`, `nbf` y allowlist `RS256` (`alg:none`, HS256 y `alg` manipulado rechazados); probado en local | Parcial (local, CI ampliado y tenant real pendientes) |
 | **Tampering** | Modificación de payloads o mass assignment | DTOs de entrada, validación con DataAnnotations, HTTPS | Implementado |
 | **Tampering** | Reenvío o duplicado de `OrderCreatedV1` | Idempotencia por `messageId` en `ProcessedMessages`; el outbox escribe el mensaje en la misma transacción que el pedido | Implementado (local) |
 | **Repudiation** | Usuario niega una operación | No hay auditoría persistente; solo logs de aplicación | Parcial |
 | **Information Disclosure** | Fuga de IDs, stack traces o tokens | `UserId` no se serializa, `ProblemDetails`, Swagger solo en Development | Parcial |
 | **Denial of Service** | Peticiones masivas o cuerpos enormes | Rate limit 120/min por IP validado con carga puntual; límite de 16 KB validado en local (`413` a 17 KB); límites del contenedor | Parcial |
 | **Elevation of Privilege** | Usuario accede a pedidos ajenos | Filtrado por identidad y `404` para recursos ajenos | Implementado (BOLA) |
-| **Elevation of Privilege** | Acceso a funciones administrativas | `POST /api/products` exige el rol `catalog.write`; no existen endpoints admin; resto de scopes/roles sin aplicar | Parcial |
+| **Elevation of Privilege** | Acceso a endpoints sin el permiso requerido | Cada endpoint de negocio y `/mcp` exige un permiso exacto en `scp` o `roles` (`catalog.read`, `catalog.write`, `orders.read`, `orders.write`, `mcp.read`), sin implicación entre permisos; `403` si falta, probado en local | Parcial (local, CI y tenant real pendientes) |
 
 ## 3. Activos y límites de confianza
 
@@ -63,8 +63,8 @@ La tabla de STRIDE dice qué puede salir mal; esta sección dice dónde acaba lo
 
 | Frontera | Qué la cruza | Capa que la toca | Radio de impacto | Control |
 |---|---|---|---|---|
-| Cliente ↔ host | HTTPS con bearer JWT | host | la superficie entera de la API, actuando como ese usuario | `JwtBearer` (firma, `iss`, `aud`, `exp`), rate limit de 120/min, cuerpo de 16 KB, contenedor no-root |
-| Host ↔ Entra ID | metadatos y claves públicas | host | validación de tokens de todo el proceso | firma comprobada en local; la caché de claves la aporta la librería, sin verificar aquí |
+| Cliente ↔ host | HTTPS con bearer JWT | host | la superficie entera de la API, actuando como el usuario o la aplicación del token | `JwtBearer` (firma, `iss`, `aud`, `exp`, allowlist `RS256`) y permiso exacto por endpoint en `scp` o `roles`; rate limit de 120/min, cuerpo de 16 KB, contenedor no-root |
+| Host ↔ Entra ID | metadatos y claves públicas | host | validación de tokens de todo el proceso | firma comprobada en local con clave RSA generada; la caché de claves y el JWKS reales de Entra ID quedan pendientes de un tenant real |
 | Host ↔ Infrastructure | registro de dependencias del contenedor | host | cualquier adaptador que componga el proceso | `Controllers_DoNotDependOnInfrastructure`; la composición vive en los hosts y en `AddOrderProcessing` (`EcommerceApi.Infrastructure/Processing`), con prueba del host de la API |
 | Application ↔ Infrastructure | puertos (`IOrderRepository`, `IProductRepository`) | Application | los adaptadores, nunca el dominio | [ADR-0002](adr/0002-capas-y-regla-de-dependencias.md) y `LayerDependencyTests`, que impiden instanciar adaptadores fuera del host |
 | Infrastructure ↔ SQLite y outbox | lectura y escritura del archivo | Infrastructure | el almacén entero, sin copia | volumen local y usuario no-root; SQLite es un archivo en proceso, no un servicio en red |
@@ -102,10 +102,10 @@ Estado: **Diseño**, no despliegue. No hay suscripción, ni OIDC activo, ni iden
 | Riesgo | Estado | Evidencia / limitación |
 |---|---|---|
 | **API1 BOLA** | Mitigado | `OrdersController` filtra por `UserId`; prueba `UserCannotReadAnotherUsersOrder` |
-| **API2 Broken Authentication** | Mitigado | Entra ID + validación JWT; `JwtBearerTests` cubre en local firma, emisor, audiencia y vigencia con el emisor local del paquete; la suite previa a este lote se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)); la ampliación de rol está probada en local y pendiente de CI; tenant real pendiente; no se gestionan contraseñas |
+| **API2 Broken Authentication** | Mitigado (local) | Entra ID + validación JWT; `JwtBearerTests` cubre en local, con el pipeline real de `JwtBearer`, firma, emisor, audiencia, vigencia, allowlist `RS256` y rechazo de `alg:none`, HS256 y `alg` manipulado, con clave RSA generada; la suite previa a este lote se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)) y la ampliación está pendiente de CI; tenant real y JWKS pendientes; no se gestionan contraseñas |
 | **API3 Broken Object Property Level Authorization** | Mitigado | `CreateProductRequest` y `CreateOrderRequest`; `Id`, `Total` y `UserId` no se aceptan del cliente |
 | **API4 Unrestricted Resource Consumption** | Parcial | Rate limit y límite de cuerpo; sin cuotas por usuario ni WAF |
-| **API5 Broken Function Level Authorization** | Parcial | `POST /api/products` exige el rol `catalog.write` (`403` sin él, probado en local); la lectura y los pedidos requieren solo autenticación y el resto de scopes/roles por endpoint queda pendiente |
+| **API5 Broken Function Level Authorization** | Mitigado (local) | Matriz aplicada en todos los endpoints: `catalog.read` en lecturas de catálogo, `catalog.write` en `POST /api/products`, `orders.read` en pedidos y SSE, `orders.write` en `POST /api/orders` y `mcp.read` en `/mcp`; `403` sin permiso y sin implicación entre permisos, probado en local; CI y tenant real pendientes |
 | **API6 Unrestricted Access to Sensitive Business Flows** | Pendiente | No hay antifraude, captcha ni límites de negocio |
 | **API7 Server Side Request Forgery** | No aplica | La API no realiza peticiones salientes a URLs del usuario |
 | **API8 Security Misconfiguration** | Parcial | CORS deny-by-default, headers, HTTPS/HSTS, contenedor no-root; faltan WAF y despliegue verificado |
@@ -116,9 +116,11 @@ Estado: **Diseño**, no despliegue. No hay suscripción, ni OIDC activo, ni iden
 
 La lista completa, con el archivo y la prueba de cada control, está en
 [`capacidades.md`](capacidades.md#22-seguridad). Los que cambian este modelo de
-amenaza son: validación JWT con `JwtBearer` (firma, emisor, audiencia y vigencia),
-autorización por identidad con `404` para pedidos ajenos, rol `catalog.write` en
-`POST /api/products`, DTOs de entrada contra
+amenaza son: validación JWT con `JwtBearer` (firma, emisor, audiencia,
+vigencia y allowlist `RS256`), autorización por identidad con `404` para pedidos
+ajenos, autorización por permiso exacto en `scp` o `roles` en cada endpoint de
+negocio y `/mcp` (`catalog.read`, `catalog.write`, `orders.read`,
+`orders.write`, `mcp.read`), DTOs de entrada contra
 *mass assignment*, CORS denegado por defecto, *rate limit* global por IP, límite de
 cuerpo en escrituras, `ProblemDetails` sin detalles internos en el `500`,
 cabeceras de seguridad, Swagger solo en `Development`, contenedor no-root y
@@ -131,7 +133,7 @@ y consumidor idempotente por `messageId`.
 ## 7. Riesgos residuales
 
 1. **Persistencia de laboratorio**: SQLite no ofrece backups, réplica ni alta disponibilidad, y el esquema se crea con `CREATE TABLE IF NOT EXISTS` sin migraciones versionadas. El outbox y la idempotencia protegen la entrega, no la disponibilidad del almacén.
-2. **Autorización granular incompleta**: solo `POST /api/products` exige el rol `catalog.write`; no se validan scopes ni roles en el resto de endpoints.
+2. **Validación con Entra ID real pendiente**: la allowlist `RS256`, el rechazo de algoritmos y la matriz de scopes/roles están probados en local con claves y emisores generados; faltan un tenant real, el JWKS y la ejecución de la suite ampliada en CI.
 3. **Sin auditoría inmutable**: los logs no están centralizados ni firmados.
 4. **Sin WAF/API Management**: el rate limit es local y por IP.
 5. **Sin despliegue real**: la plantilla Bicep y los Private Endpoints no se han probado contra Azure.
@@ -157,7 +159,7 @@ El workflow `.github/workflows/container-publish.yml` publica la imagen, genera 
 
 ## 9. Líneas de trabajo
 
-- Completar políticas de autorización por scopes/roles en el resto de endpoints.
+- Validar la allowlist `RS256`, el JWKS y la matriz de scopes/roles contra un tenant real de Entra ID y llevar la suite ampliada a CI.
 - Añadir auditoría persistente y correlación de `oid`/`sub`.
 - Calibrar el rate limit contra un SLO de latencia y el coste por endpoint.
 - Desplegar la plantilla Bicep en una suscripción de laboratorio y validar

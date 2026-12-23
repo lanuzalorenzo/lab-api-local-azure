@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using EcommerceApi.Application.Orders;
+using EcommerceApi.Authorization;
 using EcommerceApi.Events;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -42,6 +43,7 @@ public class OrderEventsController : ControllerBase
     /// keeps the connection alive with heartbeats until the client disconnects.
     /// </summary>
     [HttpGet("{id:int}/eventos")]
+    [Authorize(Policy = ApiScopes.OrdersRead)]
     [Produces("text/event-stream")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

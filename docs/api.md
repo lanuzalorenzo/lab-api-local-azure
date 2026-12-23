@@ -1,6 +1,6 @@
 # Referencia de la API
 
-> **Estado:** Parcial (2026-12-23): contrato HTTP verificado el 2026-10-29 contra `main`; el `413` del límite de 16 KB se validó el 2026-11-12, los límites de rate limit se revisaron el 2026-11-05, el flujo SSE y las tools MCP tienen pruebas de integración locales y el 2026-12-23 `POST /api/products` pasó a exigir el rol de aplicación `catalog.write` (`403` sin él), probado con el emisor local en `JwtBearerTests`. Evidencia: [`OrdersEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/OrdersEndpointsTests.cs), [`ProductsEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/ProductsEndpointsTests.cs), [`JwtBearerTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/JwtBearerTests.cs), [`OrderEventsEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/OrderEventsEndpointsTests.cs), [`McpToolsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/McpToolsTests.cs) y [`ErrorContractTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/ErrorContractTests.cs).
+> **Estado:** Parcial (2026-12-23): contrato HTTP verificado el 2026-10-29 contra `main`; el `413` del límite de 16 KB se validó el 2026-11-12, los límites de rate limit se revisaron el 2026-11-05 y el flujo SSE y las tools MCP tienen pruebas de integración locales. El 2026-12-23 la API pasó a exigir permisos exactos por endpoint (`catalog.read`, `catalog.write`, `orders.read`, `orders.write` y `mcp.read`) en `scp` o `roles`, y a aceptar solo `RS256`; ambas cosas están probadas en local con el pipeline real de `JwtBearer`, pendientes de CI. La suite JWT previa a este lote se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). Evidencia: [`OrdersEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/OrdersEndpointsTests.cs), [`ProductsEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/ProductsEndpointsTests.cs), [`JwtBearerTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/JwtBearerTests.cs), [`OrderEventsEndpointsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/OrderEventsEndpointsTests.cs), [`McpToolsTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/McpToolsTests.cs) y [`ErrorContractTests`](https://github.com/lanuzalorenzo/lab-api-local-azure/blob/main/tests/EcommerceApi.Tests/ErrorContractTests.cs).
 > **Ámbito:** contrato HTTP de `EcommerceApi` (endpoints, autenticación, cuerpos, errores y límites).
 > **Evidencia:** `EcommerceApi/Controllers`, `EcommerceApi/Models`, `EcommerceApi.Application` y `tests/EcommerceApi.Tests`.
 > **Relacionada con:** [Persistencia y paginación](persistence.md), [Entra ID](entra-id.md), [ADR-0005](adr/0005-observabilidad.md) y [ADR-0007](adr/0007-rate-limiting.md).
@@ -37,15 +37,16 @@ el contrato vigente.
 
 El host actúa como *resource server*: no emite tokens, los valida. La validación
 la registra `LL.Security` (`AddHardenedJwtBearer`) y la configura el host en
-`EcommerceApi/Program.cs`.
+`EcommerceApi/Program.cs`, incluido un `PostConfigure<JwtBearerOptions>` con la
+allowlist de algoritmos.
 
 | Comprobación | Detalle |
 |---|---|
-| Firma | Claves públicas del `Authority` (`JWKS`) |
+| Firma | Claves públicas del `Authority` (`JWKS`), `ValidateIssuerSigningKey` activo |
 | Emisor | `ValidateIssuer` contra `AzureAd:Authority` |
 | Audiencia | `ValidateAudience` contra `AzureAd:Audience` |
 | Vigencia | `ValidateLifetime` con `ClockSkew` de 2 minutos |
-| Algoritmo | El aceptado por `JwtBearer` por defecto |
+| Algoritmo | Allowlist `RS256` (`ValidAlgorithms = [RS256]`, `RequireSignedTokens = true`); rechaza `alg:none`, HS256 y cualquier otro algoritmo o `alg` manipulado |
 
 Identidad del llamante (`EcommerceApi/Controllers/OrdersController.cs:38-42`):
 
@@ -59,24 +60,42 @@ con tokens de Entra ID, pero conviene saberlo si se usa un emisor distinto.
 
 Autorización:
 
-- Todos los endpoints de negocio exigen usuario autenticado; sin token la
-  respuesta es `401` con cabecera `WWW-Authenticate`.
-- `POST /api/products` exige además el rol de aplicación `catalog.write` en el
-  claim `roles` (Entra ID lo mapea a `ClaimTypes.Role`). Un token válido sin ese
-  rol recibe `403`. La política se registra con `AddPermissionPolicies` de
-  `LL.Security` y se aplica con `[Authorize(Policy = PermissionPolicy.Prefix +
-  CatalogRoles.Write)]`; la lectura de productos no exige rol.
-- Los pedidos se filtran por identidad del usuario y el resto de scopes y roles
-  por endpoint sigue pendiente.
-- Un pedido de otro usuario responde `404`, no `403`, para no revelar su
-  existencia (protección frente a enumeración de objetos).
+- Todos los endpoints de negocio y `/mcp` exigen usuario autenticado y un permiso
+  exacto. Sin token la respuesta es `401` con cabecera `WWW-Authenticate`; con un
+  token válido sin el permiso del endpoint, `403`.
+- El permiso se busca en el claim `scp` (scopes separados por espacios) o en
+  `roles`/`ClaimTypes.Role` (roles de aplicación de Entra ID). `ApiAuthorizationPolicies`
+  registra una política por permiso y `ApiScopes` define la matriz:
 
-La suite `JwtBearerTests` ejecuta ese pipeline en local con el emisor local de
-`LL.Security` (`AddLocalJwtBearer`); la suite JWT previa a este lote entró por el paso compartido de .NET y se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)). No descarga JWKS ni valida un token real de
-Entra ID. El `403` sin rol, el `403` con otro rol y el `201` con el rol
-`catalog.write` se probaron después en local con ese emisor y un token con el
-claim `roles`, pendientes de CI. Cómo obtener un token de
-laboratorio y probar el tenant real está en [docs/azure-ad-tests.md](azure-ad-tests.md).
+| Endpoint | Permiso exigido |
+|---|---|
+| `GET /api/products`, `GET /api/products/{id}` | `catalog.read` |
+| `POST /api/products` | `catalog.write` |
+| `GET /api/orders`, `GET /api/orders/{id}` | `orders.read` |
+| `POST /api/orders` | `orders.write` |
+| `GET /api/pedidos/{id}/eventos` | `orders.read` |
+| `POST /mcp` | `mcp.read` |
+
+- No hay implicación entre permisos: `orders.write` no concede `orders.read` y
+  `catalog.read` no concede `catalog.write`. Cada endpoint solo acepta el nombre
+  exacto en `scp` o en `roles`; un valor distinto da `403`. `AddPermissionPolicies`
+  de `LL.Security` sigue registrando la política `permission:catalog.write` para
+  roles, pero los endpoints usan las políticas de `ApiAuthorizationPolicies`.
+- Los pedidos se filtran por identidad del usuario. Un pedido de otro usuario
+  responde `404`, no `403`, para no revelar su existencia (protección frente a
+  enumeración de objetos).
+
+La suite `JwtBearerTests` ejecuta el pipeline real de `JwtBearer` en local con un
+emisor RSA de clave generada para `RS256` y el `LocalJwtIssuer` de `LL.Security`
+para el caso HS256 rechazado; no descarga JWKS ni valida un token real de Entra
+ID. Cubre ausencia, token malformado, firma ajena, otro tenant, audiencia
+incorrecta, expirado, `alg:none`, HS256, `alg` manipulado, allowlist de opciones
+y la matriz de scopes y roles con `403`/`200`/`201`, además de BOLA con `404`. La
+suite JWT previa a este lote se ejecutó en CI el 2026-12-23 (run
+[51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746));
+la allowlist RS256, la matriz de permisos y sus pruebas ampliadas se añadieron
+después y solo se han ejecutado en local, pendientes de CI. Cómo obtener un token
+de laboratorio y probar el tenant real está en [docs/azure-ad-tests.md](azure-ad-tests.md).
 El flujo interactivo con PKCE lo ejecuta el cliente; este repositorio no lo
 implementa.
 
@@ -84,14 +103,14 @@ implementa.
 
 | Método | Ruta | Cuerpo | Éxito | Errores documentados |
 |---|---|---|---|---|
-| `GET` | `/api/products` | — | `200` `ProductView[]` | `401` |
-| `GET` | `/api/products/{id}` | — | `200` `ProductView` | `401`, `404` |
+| `GET` | `/api/products` | — | `200` `ProductView[]` | `401`, `403` |
+| `GET` | `/api/products/{id}` | — | `200` `ProductView` | `401`, `403`, `404` |
 | `POST` | `/api/products` | `CreateProductRequest` | `201` + `Location` | `400`, `401`, `403`, `413` |
-| `GET` | `/api/orders` | — | `200` `OrderPage` | `400`, `401` |
-| `GET` | `/api/orders/{id}` | — | `200` `OrderSummary` | `401`, `404` |
-| `POST` | `/api/orders` | `CreateOrderRequest` | `201` + `Location` | `400`, `401`, `413` |
-| `GET` | `/api/pedidos/{id}/eventos` | — | `200` `text/event-stream` | `401`, `404` |
-| `POST` | `/mcp` | JSON-RPC de MCP | `200` JSON-RPC | `401` |
+| `GET` | `/api/orders` | — | `200` `OrderPage` | `400`, `401`, `403` |
+| `GET` | `/api/orders/{id}` | — | `200` `OrderSummary` | `401`, `403`, `404` |
+| `POST` | `/api/orders` | `CreateOrderRequest` | `201` + `Location` | `400`, `401`, `403`, `413` |
+| `GET` | `/api/pedidos/{id}/eventos` | — | `200` `text/event-stream` | `401`, `403`, `404` |
+| `POST` | `/mcp` | JSON-RPC de MCP | `200` JSON-RPC | `401`, `403` |
 | `GET` | `/health` | — | `200` texto `Healthy` | — |
 
 `{id}` es un entero positivo. El `201` incluye `Location` con la ruta del recurso
@@ -104,7 +123,8 @@ el cliente cierra la conexión; el detalle operativo está en
 [`operacion-sse-mcp.md`](operacion-sse-mcp.md).
 
 `/mcp` expone dos tools de solo lectura, `listar_productos` y
-`consultar_pedido`, con autenticación obligatoria. No publica tools de escritura.
+`consultar_pedido`, con autenticación obligatoria y el permiso `mcp.read` en
+`scp` o `roles`; sin él responde `403`. No publica tools de escritura.
 El transporte está en modo stateless; las restricciones de despliegue y consumo
 están en [`operacion-sse-mcp.md`](operacion-sse-mcp.md). En ese modo no hay flujo
 GET servidor → cliente: `GET /mcp` responde `405` aunque la petición lleve token
@@ -217,8 +237,8 @@ límite de cuerpo y se escribe como ProblemDetails.
 |---|---|---|---|
 | `400` | Validación de entrada (`DataAnnotations`) | `ValidationProblemDetails` con `errors` | Sí |
 | `400` | Parámetro de consulta inválido, producto inexistente o invariante de dominio | `ProblemDetails` con `detail` | Sí |
-| `401` | Token ausente, inválido o expirado | Vacío + `WWW-Authenticate` | No |
-| `403` | Autenticado sin el rol exigido (`POST /api/products` necesita `catalog.write`) | Vacío | No |
+| `401` | Token ausente, malformado, expirado, con firma/emisor/audiencia inválidos o algoritmo distinto de `RS256` | Vacío + `WWW-Authenticate` | No |
+| `403` | Autenticado sin el permiso exacto del endpoint (`catalog.read`, `catalog.write`, `orders.read`, `orders.write` o `mcp.read`) | Vacío | No |
 | `404` | Recurso inexistente o pedido de otro usuario | `ProblemDetails` con `detail` | Sí |
 | `413` | Cuerpo mayor de 16 KB en `POST` | [`ProblemDetails` con `detail`](https://github.com/lanuzalorenzo/portfolio-ciberseguridad-lorenzo/blob/main/laboratorio-final/evidencias/2026-11-12-11-api-body-limit/artefactos/17kb-body.json) | Sí |
 | `429` | Más de 120 peticiones por minuto y IP | Vacío, sin `Retry-After` | No |
@@ -368,9 +388,11 @@ curl -i -H "Authorization: Bearer ${TOKEN}" "${API_URL}/api/orders/1"
 ```
 
 Resultados esperados: `201`, `201`, `200` con `items`, `200`. El paso 1 necesita
-un token con el rol `catalog.write`; sin él devuelve `403`, mientras que los pasos
-2 a 4 funcionan con cualquier token válido. Con un token de otro usuario, el paso
-4 devuelve `404`.
+un token con `catalog.write`; el paso 2 necesita `orders.write`; los pasos 3 y 4
+necesitan `orders.read`. Cada permiso puede viajar como scope en `scp` o como rol
+en `roles`, sin implicación entre ellos: un token con solo `orders.write` obtiene
+`403` al listar o leer pedidos. Con un token de otro usuario, el paso 4 devuelve
+`404`.
 
 ## 10. Lo que la API no ofrece
 
@@ -384,7 +406,10 @@ Listado para evitar suposiciones al integrar:
 - `ETag`, `If-Match` ni control de concurrencia optimista en HTTP.
 - Idempotencia del consumidor expuesta por HTTP: vive en la Function
   (`ProcessedMessages`), no en la API.
-- Scopes u otros roles por endpoint: solo `POST /api/products` exige el rol `catalog.write`.
+- Validación contra un tenant real de Entra ID ni descarga de JWKS en las
+  pruebas automáticas: la matriz de permisos y la allowlist `RS256` se probaron en
+  local con un emisor y una clave RSA generados. Las pruebas manuales con tenant
+  real están en [`azure-ad-tests.md`](azure-ad-tests.md).
 
 ## 11. Pruebas manuales
 
@@ -407,11 +432,12 @@ curl -i -X POST "${API_URL}/api/products" \
 ```
 
 Esperado: `201` con un `id` asignado por el servidor, distinto de `999999`. El
-token debe llevar el rol `catalog.write`; sin él la respuesta es `403`.
+token debe llevar `catalog.write` en `scp` o `roles`; sin él la respuesta es `403`.
 
 ### 11.2. BOLA con dos identidades
 
-Con dos tokens de usuarios distintos se comprueba que cambiar el identificador no da acceso al pedido de otro:
+Con dos tokens de usuarios distintos, ambos con `orders.read` y `orders.write`,
+se comprueba que cambiar el identificador no da acceso al pedido de otro:
 
 ```bash
 # Usuario A crea un pedido
@@ -433,6 +459,6 @@ curl -i -H "Authorization: Bearer ${TOKEN_B}" "${API_URL}/api/orders/${ORDER_ID}
 dotnet test EcommerceApi.sln
 ```
 
-Las cuatro suites cubren dominio y handlers, regla de dependencias, SQLite y outbox, y contrato HTTP. El recuento y la cobertura de cada una están en [`capacidades.md`](capacidades.md#1-verificación-en-un-bloque).
+Las cuatro suites cubren dominio y handlers, regla de dependencias, SQLite y outbox, y contrato HTTP, incluida la validación JWT con `RS256`, el rechazo de `alg:none`/HS256/`alg` manipulado y la matriz de scopes y roles por endpoint. El recuento y la cobertura de cada una están en [`capacidades.md`](capacidades.md#1-verificación-en-un-bloque). La suite JWT previa a este lote se ejecutó en CI el 2026-12-23 (run [51314683746](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/51314683746)); la allowlist RS256 y la matriz de permisos ampliada están pendientes de CI.
 
 El `413` por cuerpo mayor de 16 KB se comprueba a mano: lo aplica Kestrel y `TestServer` no lo reproduce. Validado el 2026-11-12 en [la evidencia del límite de cuerpo](https://github.com/lanuzalorenzo/portfolio-ciberseguridad-lorenzo/blob/main/laboratorio-final/evidencias/2026-11-12-11-api-body-limit/README.md): 16 384 bytes pasan y 17 408 devuelven `413`.
