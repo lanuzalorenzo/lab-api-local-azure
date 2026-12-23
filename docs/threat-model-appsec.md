@@ -39,7 +39,7 @@ STRIDE agrupa las amenazas en seis familias: suplantación de identidad, manipul
 | **Tampering** | Reenvío o duplicado de `OrderCreatedV1` | Idempotencia por `messageId` en `ProcessedMessages`; el outbox escribe el mensaje en la misma transacción que el pedido | Implementado (local) |
 | **Repudiation** | Usuario niega una operación | No hay auditoría persistente; solo logs de aplicación | Parcial |
 | **Information Disclosure** | Fuga de IDs, stack traces o tokens | `UserId` no se serializa, `ProblemDetails`, Swagger solo en Development | Parcial |
-| **Denial of Service** | Peticiones masivas o cuerpos enormes | Rate limit 120/min por IP validado con carga puntual; límite de 16 KB validado en local en catálogo y pedidos (`413` a 17 KB); límites del contenedor | Parcial |
+| **Denial of Service** | Peticiones masivas o cuerpos enormes | Rate limit 120/min por IP con `429`, `Retry-After` y SLO local medido bajo carga; límite de 16 KB validado en local en catálogo y pedidos (`413` a 17 KB); límites del contenedor | Parcial |
 | **Elevation of Privilege** | Usuario accede a pedidos ajenos | Filtrado por identidad y `404` para recursos ajenos | Implementado (BOLA) |
 | **Elevation of Privilege** | Acceso a endpoints sin el permiso requerido | Cada endpoint de negocio y `/mcp` exige un permiso exacto en `scp` o `roles` (`catalog.read`, `catalog.write`, `orders.read`, `orders.write`, `mcp.read`), sin implicación entre permisos; `403` si falta, probado en local | Parcial (local, CI y tenant real pendientes) |
 
@@ -137,7 +137,7 @@ y consumidor idempotente por `messageId`.
 3. **Sin auditoría inmutable**: los logs no están centralizados ni firmados.
 4. **Sin WAF/API Management**: el rate limit es local y por IP.
 5. **Sin despliegue real**: la plantilla Bicep y los Private Endpoints no se han probado contra Azure.
-6. **Sin SLO ni calibración**: el límite se probó bajo carga (10 y 50 peticiones/s), pero 120/min no se ha calibrado contra latencia ni coste por endpoint. El `413` del cuerpo de 16 KB se validó en local el 2026-11-12 en catálogo y el 2026-12-23 en pedidos; el SLO sigue pendiente.
+6. **SLO local sin calibración de producción**: el SLO de laboratorio (0 `5xx`, p95 de `200` y de `429`, `Retry-After` en todos los `429`) se midió el 2026-12-23 a 10 y 50 peticiones/s; 120/min sigue sin calibrar contra el coste real por endpoint ni contra un entorno desplegado. El `413` del cuerpo de 16 KB se validó en local el 2026-11-12 en catálogo y el 2026-12-23 en pedidos.
 7. **Client credentials**: el claim `sub` identifica a la aplicación, no a una persona; las pruebas de usuario final requieren flujos delegados.
 8. **Sin identidad de agente ni presupuesto**: si un agente ejecuta cambios de cloud con la credencial de una persona, su radio de impacto es la suscripción entera y nada lo frena. Hoy no hay suscripción; el diseño de §4 no está aplicado.
 9. **DAST solo baseline local**: el escaneo ZAP autenticado usa contrato OpenAPI y tokens sintéticos en `Testing`; no se ejecutó escaneo activo ni contra un tenant real.
@@ -164,7 +164,7 @@ El workflow `.github/workflows/container-publish.yml` publica la imagen, genera 
 
 - Validar la allowlist `RS256`, el JWKS y la matriz de scopes/roles contra un tenant real de Entra ID y llevar la suite ampliada a CI.
 - Añadir auditoría persistente y correlación de `oid`/`sub`.
-- Calibrar el rate limit contra un SLO de latencia y el coste por endpoint.
+- Calibrar el rate limit contra el coste real por endpoint y un SLO de producción; el SLO local ya está medido.
 - Desplegar la plantilla Bicep en una suscripción de laboratorio y validar
   Private Endpoints, DNS y diagnóstico.
 - Añadir API Management/WAF delante de la API.

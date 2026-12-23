@@ -43,7 +43,7 @@ Resultado observado el 2026-12-23:
 | `EcommerceApi.UnitTests` | 53 | Invariantes de dominio y handlers de aplicación |
 | `EcommerceApi.Architecture.Tests` | 7 | Regla de dependencias entre capas |
 | `EcommerceApi.Infrastructure.Tests` | 13 | SQLite, outbox, rollback, consultas, dispatcher y registro |
-| `EcommerceApi.Tests` | 78 | Contrato HTTP, JWT RS256 con emisor local y clave RSA generada, scopes y roles por endpoint, BOLA, CORS, *rate limit*, límite de cuerpo con Kestrel en proceso, errores, composición y observabilidad |
+| `EcommerceApi.Tests` | 78 | Contrato HTTP, JWT RS256 con emisor local y clave RSA generada, scopes y roles por endpoint, BOLA, CORS, *rate limit* con `Retry-After`, límite de cuerpo con Kestrel en proceso, errores, composición y observabilidad |
 | **Total** | **151** | Sin umbral de cobertura configurado |
 
 Los recuentos cambian con el código: si actualizas la matriz, ejecuta la
@@ -63,7 +63,7 @@ verificación y ajusta la tabla en el mismo lote.
 | CORS con denegación por defecto | `LL.Security` (`AddDenyByDefaultCors`) | `AllowedOrigin_ReceivesCorsHeader`, `UnknownOrigin_DoesNotReceiveCorsHeader` | Validado (CI) |
 | Cabeceras de seguridad y política de contenido restrictiva | `LL.Security` (`UseSecurityHeaders` con `ContentSecurityPolicy.DenyAll`) y `SecurityHeadersOptions.Headers` con `Cross-Origin-Resource-Policy: same-origin` | `SecurityHeadersTests` (CSP y CORP) | Parcial (CI para las cabeceras previas; CORP local, pendiente de CI) |
 | DAST autenticado (baseline ZAP) | `tests/dast/`, `scripts/run-dast-authenticated.sh` y `.github/workflows/dast.yml` | `check_contract.py`, `check_auth_matrix.py` (25 comprobaciones), ZAP `zap-api-scan.py -S` con imagen fijada por digest y `check_zap_coverage.py` (9/9 operaciones `2xx`) | Parcial (local, 2026-12-23): 0 FAIL, 0 WARN y 1 INFO justificado; escaneo activo, tenant real/JWKS y CI pendientes |
-| Rate limit global de 120 req/min por IP | `LL.Security` (`AddRemoteIpRateLimiting`; [ADR-0007](adr/0007-rate-limiting.md)) | `ExceedingGlobalLimit_ReturnsTooManyRequests`; carga con k6 en el portfolio | Validado (local y CI, sin SLO) |
+| Rate limit global de 120 req/min por IP con `429`, `Retry-After` y cuerpo vacío | `LL.Security` (`AddRemoteIpRateLimiting`) y `PostConfigure`/`OnRejected` en `Program.cs` ([ADR-0007](adr/0007-rate-limiting.md)) | `ExceedingGlobalLimit_ReturnsTooManyRequests` (estado, cabecera y cuerpo); carga con k6 en local el 2026-12-23 y [evidencia del SLO](https://github.com/lanuzalorenzo/portfolio-ciberseguridad-lorenzo/blob/main/laboratorio-final/evidencias/2026-12-23-11-api-rate-limit-slo/README.md) | Parcial (local: SLO medido; CI de este lote pendiente y umbral sin calibrar en producción) |
 | Salud anónima en `/health` | `LL.Hosting` (`MapApiHealthChecks`) | `Health_IsAnonymous_ReturnsHealthy` | Validado (CI) |
 | Controles compartidos con versión fijada: `LL.Hosting` `0.1.0`, `LL.Observabilidad` `0.1.1` y `LL.Security` `0.4.0` | [`Directory.Packages.props`](../Directory.Packages.props), [`NuGet.config`](../NuGet.config) | `dotnet restore` desde GitHub Packages en CI | Validado (CI) |
 | Credencial de solo lectura para el feed privado `LL.*` | Gestor de secretos local y secreto `LL_PACKAGES_TOKEN` de Dependabot | [`credenciales.md`](credenciales.md); PR #55 generada por Dependabot y fusionada por el flujo automático con los checks en verde | Validado (2026-11-09) |
