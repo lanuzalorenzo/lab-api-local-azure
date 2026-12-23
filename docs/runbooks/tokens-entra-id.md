@@ -1,13 +1,13 @@
 # Runbook: tokens reales de Entra ID para el módulo 11
 
 > **Estado:** Runbook preparado (validación estática; sin tenant ni credenciales ejecutadas). Los comandos de `az` y `curl` se han contrastado con la documentación de Microsoft Learn, pero no se ha ejecutado ningún flujo de Entra ID, no se ha creado ninguna aplicación y no se ha pedido ningún token real.
-> **Ámbito:** registro de la API y de dos clientes de laboratorio en Entra ID, permisos y consentimiento, obtención de tokens con `client_credentials`, validación contra la API local o desplegada, prueba de BOLA con dos identidades y limpieza. No incluye desplegar la API ni API Management, ni implementar autorización por scopes o roles.
+> **Ámbito:** registro de la API y de dos clientes de laboratorio en Entra ID, permisos y consentimiento, obtención de tokens con `client_credentials`, validación contra la API local o desplegada, prueba de BOLA con dos identidades y limpieza. No incluye desplegar la API ni API Management ni completar la matriz de scopes y roles por endpoint; solo `POST /api/products` exige el rol de aplicación `catalog.write`.
 > **Evidencia:** comprobaciones estáticas de §8, ejecutadas el 2026-12-14; sintaxis de la CLI contrastada con Microsoft Learn el mismo día. No hay evidencia de token real ni de llamada a un tenant.
 > **Relacionado con:** [`entra-id.md`](../entra-id.md), [`azure-ad-tests.md`](../azure-ad-tests.md), [`plataforma-gratis-y-pago.md`](../plataforma-gratis-y-pago.md), [`capacidades.md`](../capacidades.md), [`threat-model-appsec.md`](../threat-model-appsec.md), [`README.md`](../../README.md) (módulo 11) y [`apim.md`](apim.md) si la API se prueba a través de API Management.
 
 Este runbook obtiene tokens reales de Entra ID para el módulo 11 (Hacking ético de APIs) y los usa contra la API local o desplegada. No despliega nada: prepara las aplicaciones, pide los tokens, comprueba los códigos esperados, intenta leer con una segunda identidad un pedido creado por la primera y deja instrucciones para borrarlo todo.
 
-Hay una diferencia importante entre obtener un token y demostrar autorización. La API valida hoy firma, emisor, audiencia y vigencia, pero **no aplica scopes ni roles** ([`entra-id.md`](../entra-id.md) §2.2 y [`AGENTS.md`](../../AGENTS.md) §Línea base, fila `permisos`). Por eso un token válido abre todos los endpoints y **no hay un `403` por falta de permiso**. Este runbook declara esa limitación en lugar de inventar un resultado que el código no produce.
+Hay una diferencia importante entre obtener un token y demostrar autorización. La API valida hoy firma, emisor, audiencia y vigencia. `POST /api/products` exige además el rol de aplicación `catalog.write` en el claim `roles` y devuelve `403` si falta; el resto de endpoints solo exige autenticación y **no aplica scopes ni una matriz de roles** ([`entra-id.md`](../entra-id.md) §2.2 y [`AGENTS.md`](../../AGENTS.md) §Línea base, fila `permisos` = `Parcial`). Este runbook declara esa limitación en lugar de inventar resultados que el código no produce.
 
 ## 1. Qué se prepara
 
@@ -114,7 +114,7 @@ La CLI consultada **no ofrece un comando `az ad app expose`**. `az ad app update
    - *State*: **Enabled**.
 5. Repite para `order.write`.
 
-Los scopes quedan como `<API_APP_ID_URI>/order.read` y `<API_APP_ID_URI>/order.write`; por ejemplo, `api://<api-client-id>/order.read`. La API **todavía no los valida**: cualquier token válido accede a todos los endpoints. Se registran para dejar preparada la autorización granular.
+Los scopes quedan como `<API_APP_ID_URI>/order.read` y `<API_APP_ID_URI>/order.write`; por ejemplo, `api://<api-client-id>/order.read`. La API **todavía no los valida**: se registran para dejar preparada la autorización granular. La única política de rol activa exige `catalog.write` en `POST /api/products`.
 
 Comprueba los scopes y guarda sus identificadores:
 
@@ -222,7 +222,7 @@ az ad app permission list-grants \
   --id "${CLIENT_A_SP_ID}" --show-resource-name true -o table
 ```
 
-Los scopes delegados `order.read` y `order.write` de §3.2 quedan para un flujo con usuario; `client_credentials` no los consume. Si el token sale sin `roles`, revisa que el rol `Orders.Access` esté concedido con consentimiento de administrador y que el cliente sea una aplicación, no un usuario. Este rol no cambia el resultado de §5 mientras la API no compruebe `roles`: sirve para que el token lleve el permiso correcto, no para producir un `403` que el código aún no implementa.
+Los scopes delegados `order.read` y `order.write` de §3.2 quedan para un flujo con usuario; `client_credentials` no los consume. Si el token sale sin `roles`, revisa que el rol `Orders.Access` esté concedido con consentimiento de administrador y que el cliente sea una aplicación, no un usuario. Ese rol sirve para que el token lleve un permiso de aplicación en `roles`; la API solo comprueba hoy `catalog.write` en `POST /api/products`. Para probar el `403`/`201` real en productos, crea un rol de aplicación con *Value* `catalog.write`, asígnalo al cliente que deba crear productos y deja otro cliente sin él. Este runbook no ha ejecutado esa prueba con tenant.
 
 ## 4. Obtener tokens
 
@@ -414,9 +414,9 @@ Esperado: `200` para A y `404` para B. El `404` es deliberado: la API no confirm
 
 ### 5.4. Por qué no hay un `403` en esta prueba
 
-Un `403` significa «autenticado, pero sin permiso». La API actual no tiene políticas por scopes ni roles ([`AGENTS.md`](../../AGENTS.md) §Línea base, fila `permisos` = `Pendiente`), y la política de APIM de `infra/apim.bicep` solo valida el JWT y limita peticiones: no exige un scope concreto. Por tanto, hoy no hay un caso de `403` que este runbook pueda producir sin cambiar el código o la política.
+Un `403` significa «autenticado, pero sin permiso». Esta prueba crea y lee pedidos, y `OrdersController` solo exige autenticación; la lectura de un pedido ajeno devuelve `404` de forma deliberada. La única política de rol activa exige `catalog.write` en `POST /api/products`, que este runbook no ejecuta, y la política de APIM de `infra/apim.bicep` solo valida el JWT y limita peticiones: no exige un scope concreto.
 
-Si aparece un `403`, comprueba primero de dónde viene: puede ser una política de APIM, un proxy o una configuración ajena a este repositorio, no una decisión del `OrdersController`. No lo presentes como evidencia de autorización granular hasta que exista un control que lo cause. La prueba de `403` queda en **Diseño/Pendiente**, no en Validado.
+Si aparece un `403` en pedidos, comprueba primero de dónde viene: puede ser una política de APIM, un proxy o una configuración ajena a este repositorio, no una decisión del `OrdersController`. La prueba de `403` en `POST /api/products` con un tenant real queda en **Diseño/Pendiente**, no en Validado: la autorización por rol se validó solo en local con el emisor de pruebas.
 
 ### 5.5. Trazas esperadas y errores comunes
 
@@ -431,6 +431,7 @@ Si aparece un `403`, comprueba primero de dónde viene: puede ser una política 
 | `GET /api/orders/<id>` con `TOKEN_B` | `404` | B no puede leer el pedido de A (BOLA mitigado) |
 | `GET` con token de otra audiencia o emisor | `401` | La validación de `aud`/`iss` funciona; no es un `403` |
 | `GET` con un scope ausente | `200` hoy | La API no aplica scopes; no es un PASS de autorización |
+| `POST /api/products` con token sin `catalog.write` | `403` | La API exige el rol de aplicación; no ejecutado en este runbook |
 | 121 llamadas en un minuto (APIM o API) | `429` | Límite de 120/min por IP; espera un minuto |
 
 | Error | Causa probable | Comprobación |
@@ -440,7 +441,7 @@ Si aparece un `403`, comprueba primero de dónde viene: puede ser una política 
 | `AADSTS700016` | Aplicación no encontrada en el tenant | Revisa `TENANT_ID` y el Client ID |
 | `AADSTS65001` | Consentimiento de administrador pendiente | Concede consentimiento y espera la propagación |
 | `401` con un token que parece válido | `aud` o `iss` no coinciden, o la API no se reinició tras cambiar la configuración | Decodifica el token y revisa `AzureAd:Audience` y `AzureAd:Authority` |
-| `403` | No hay control de scopes en el código actual; probablemente otra capa | Identifica la capa que responde antes de sacar conclusiones |
+| `403` | `POST /api/products` exige el rol de aplicación `catalog.write`; lecturas y pedidos no exigen rol | Revisa el claim `roles` del token; si el resto de endpoints devuelve `403`, identifica la capa (APIM) antes de concluir |
 | `404` también para A | El pedido no se creó o el id es incorrecto | Revisa el `201` y el cuerpo de `POST /api/orders` |
 | `429` | Límite de peticiones | Espera la ventana de un minuto; APIM y backend pueden limitar por separado |
 | CORS bloqueado en navegador | Origen no incluido en la allowlist | Añade el origen exacto en `Cors:AllowedOrigins`; `curl` no se ve afectado |
@@ -452,7 +453,7 @@ Si aparece un `403`, comprueba primero de dónde viene: puede ser una política 
 - `/api/products` responde `200` con un token real del tenant y la audiencia configurada.
 - A crea un pedido con `201` y lo lee con `200`.
 - B recibe `404` al leer el pedido de A.
-- No se declara un `403` como validado: hoy no existe un control que lo produzca.
+- `POST /api/products` con un token sin el rol `catalog.write` responde `403`; ese control está probado en local con el emisor de `LL.Security` y pendiente de validar con el tenant real. Lecturas y pedidos no exigen rol.
 - La limpieza de §7 deja el tenant sin las aplicaciones, *service principals* ni secretos de laboratorio.
 
 ## 6. Coste
@@ -632,11 +633,11 @@ No se ejecutó `az login`, ni una llamada a `login.microsoftonline.com`, ni una 
 - **El secreto puede filtrarse por la shell.** Variables de entorno, historial, argumentos de `curl`, portapapeles y capturas son superficies habituales. Usa una shell aislada, `set +o history`, caducidad corta y un almacén de secretos; no uses `set -x`.
 - **El token puede acabar en un log.** No imprimas la respuesta completa ni el token; la función de §4 solo muestra el error. Revisa los logs de la API y del proxy por si alguna traza registra la cabecera `Authorization`.
 - **Los tokens caducan.** Un token de acceso dura alrededor de una hora; si la prueba tarda, pide otro. No lo reutilices en otra sesión ni lo guardes para más tarde.
-- **La API no aplica scopes ni roles.** Cualquier token válido accede a todos los endpoints; un `200` no demuestra autorización granular y un `403` no se produce hoy. La autorización por permisos sigue `Pendiente` en la fila `permisos` de `AGENTS.md`.
+- **La API solo aplica un rol en la escritura de catálogo.** `POST /api/products` exige `catalog.write`; el resto de endpoints no aplica scopes ni roles. Un `200` en lecturas no demuestra autorización granular; el `403` de productos está probado solo en local con el emisor de pruebas. La fila `permisos` de `AGENTS.md` está en `Parcial`.
 - **`client_credentials` identifica aplicaciones, no personas.** `sub` y `oid` corresponden al *service principal* del cliente. Para BOLA de usuarios finales harían falta dos usuarios y un flujo delegado (authorization code + PKCE), que este runbook no cubre.
 - **BOLA solo se demuestra con dos identidades.** Si usas el mismo cliente para A y B, el `404` no prueba nada: el pedido sería del mismo `UserId`. Comprueba que los tokens tienen `appid` distintos.
 - **El scope y la audiencia deben coincidir.** Cambiar el *Application ID URI* sin actualizar `AzureAd:Audience` produce `401`. El scope con doble barra o con otro URI también puede emitir un token para otra audiencia.
-- **El flujo de permisos tiene matices.** Microsoft no permite permisos delegados en `client_credentials`; `.default` emite el token para permisos de aplicación. Un token sin `roles` puede ser válido para esta API porque no se comprueban permisos, pero no sería válido para una API que los exija; §3.4 crea el rol de aplicación `Orders.Access` como camino principal para `client_credentials`.
+- **El flujo de permisos tiene matices.** Microsoft no permite permisos delegados en `client_credentials`; `.default` emite el token para permisos de aplicación. Un token sin `roles` sirve para leer y para pedidos, pero `POST /api/products` responde `403` porque exige `catalog.write`; §3.4 crea el rol `Orders.Access` como camino principal para `client_credentials` y hay que añadir `catalog.write` para crear productos.
 - **APIM añade otra capa.** Si la prueba va por APIM, un `401` puede venir del gateway o del backend, y el `429` del límite de 120/min por IP. La plantilla de APIM es opt-in y no está desplegada; su runbook es [`apim.md`](apim.md).
 - **El borrado de aplicaciones tiene ventana de restauración.** No se afirma un plazo aquí. Para retirar credenciales de inmediato, borra el secreto y el *service principal*; después elimina la aplicación y comprueba con `az ad app show` y `az ad sp show`.
 - **No hay evidencia de tenant real.** Todo lo anterior es procedimiento y validación estática. El estado de este runbook es **Runbook preparado**, no Validado. La primera ejecución con un tenant debe registrar fecha, comandos, códigos observados y limpieza en una evidencia aparte.
