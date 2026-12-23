@@ -61,3 +61,7 @@ functions/**/local.settings.json
 
 # Salida local del escaneo DAST autenticado
 dast-artifacts/
+
+# Caché de Python
+__pycache__/
+*.pyc
