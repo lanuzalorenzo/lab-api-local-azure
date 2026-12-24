@@ -48,12 +48,13 @@ allowlist de algoritmos.
 | Vigencia | `ValidateLifetime` con `ClockSkew` de 2 minutos |
 | Algoritmo | Allowlist `RS256` (`ValidAlgorithms = [RS256]`, `RequireSignedTokens = true`); rechaza `alg:none`, HS256 y cualquier otro algoritmo o `alg` manipulado |
 
-Identidad del llamante (`EcommerceApi/Controllers/OrdersController.cs:38-42`):
+Identidad del llamante (`EcommerceApi/Identity/ClaimsPrincipalExtensions.cs`):
 
 1. `ClaimTypes.NameIdentifier` (ASP.NET Core mapea `sub` aquí).
 2. `oid`.
 3. `sub`.
 
+La misma extensión usan los controladores, los tools MCP y la línea de auditoría.
 Si el token no aporta ninguno de los tres, el controlador lanza
 `InvalidOperationException` y la petición termina en `500`. No es un caso esperado
 con tokens de Entra ID, pero conviene saberlo si se usa un emisor distinto.
@@ -84,6 +85,23 @@ Autorización:
 - Los pedidos se filtran por identidad del usuario. Un pedido de otro usuario
   responde `404`, no `403`, para no revelar su existencia (protección frente a
   enumeración de objetos).
+
+Auditoría:
+
+- Cada petición que supera el *rate limiter* y atraviesa la autenticación registra
+  una línea al completarse la respuesta desde `AuditLogMiddleware`, situado entre
+  la autenticación y la autorización. El estado es el final, después de los
+  manejadores de excepciones (`400`/`413` tratados, `401`, `403`, negocio o `500`),
+  no el inicial: `AUDIT method=<método> path=<ruta> status=<código> user=<identidad> traceId=<id>`.
+- Un `429` del *rate limiter* no se audita: `UseRateLimiter` se ejecuta antes de
+  autenticar y de `AuditLogMiddleware`, así que la petición se rechaza sin llegar a
+  esa línea.
+- `user` es la identidad estable (`NameIdentifier`, `oid`, `sub`), `anonimo` si no
+  hay usuario autenticado y `desconocido` si lo hay sin identificador. Los campos
+  se sanean (espacios y caracteres de control a `_`) y se limitan a 128 caracteres.
+- No se registran cabeceras, query string, cuerpo ni token. La línea va al log de
+  aplicación; todavía no es un almacén persistente e inmutable ([ADR-0005](adr/0005-observabilidad.md)).
+  `AuditLogTests` cubre los estados finales tratados, `desconocido`, el truncado y el saneo.
 
 La suite `JwtBearerTests` ejecuta el pipeline real de `JwtBearer` en local con un
 emisor RSA de clave generada para `RS256` y el `LocalJwtIssuer` de `LL.Security`

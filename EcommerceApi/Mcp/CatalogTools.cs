@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Security.Claims;
 using EcommerceApi.Application.Orders;
 using EcommerceApi.Application.Products;
+using EcommerceApi.Identity;
 using ModelContextProtocol.Server;
 
 namespace EcommerceApi.Mcp;
@@ -29,7 +30,7 @@ public sealed class CatalogTools
         IGetOrderByIdHandler getOrderById,
         CancellationToken cancellationToken)
     {
-        var order = await getOrderById.HandleAsync(id, CurrentUserId(user), cancellationToken);
+        var order = await getOrderById.HandleAsync(id, user.GetStableUserId(), cancellationToken);
 
         return order is null
             ? new ConsultarPedidoResult(false, null, null, null, [])
@@ -40,12 +41,6 @@ public sealed class CatalogTools
                 order.Total,
                 order.ProductIds);
     }
-
-    private static string CurrentUserId(ClaimsPrincipal user) =>
-        user.FindFirstValue(ClaimTypes.NameIdentifier)
-        ?? user.FindFirstValue("oid")
-        ?? user.FindFirstValue("sub")
-        ?? throw new InvalidOperationException("The authenticated principal has no stable user identifier.");
 }
 
 /// <summary>

@@ -37,7 +37,7 @@ STRIDE agrupa las amenazas en seis familias: suplantación de identidad, manipul
 | **Spoofing** | Token falsificado o expirado | `JwtBearer` valida firma (JWKS), `iss`, `aud`, `exp`, `nbf` y allowlist `RS256` (`alg:none`, HS256 y `alg` manipulado rechazados); probado en local | Parcial (local, CI ampliado y tenant real pendientes) |
 | **Tampering** | Modificación de payloads o mass assignment | DTOs de entrada, validación con DataAnnotations, HTTPS | Implementado |
 | **Tampering** | Reenvío o duplicado de `OrderCreatedV1` | Idempotencia por `messageId` en `ProcessedMessages`; el outbox escribe el mensaje en la misma transacción que el pedido | Implementado (local) |
-| **Repudiation** | Usuario niega una operación | No hay auditoría persistente; solo logs de aplicación | Parcial |
+| **Repudiation** | Usuario niega una operación | `AuditLogMiddleware` registra al completar la respuesta `AUDIT method= path= status= user= traceId=` con el estado final (incluidos `400`/`413` tratados, `401`, `403` y fallos) y la identidad `NameIdentifier`/`oid`/`sub`; un `429` del *rate limiter* no se audita porque se rechaza antes de autenticar; sin cabeceras, query string, cuerpo ni token; probado en local (`AuditLogTests`); los logs no están centralizados ni firmados | Parcial |
 | **Information Disclosure** | Fuga de IDs, stack traces o tokens | `UserId` no se serializa, `ProblemDetails`, Swagger solo en Development | Parcial |
 | **Denial of Service** | Peticiones masivas o cuerpos enormes | Rate limit 120/min por IP con `429`, `Retry-After` y SLO local medido bajo carga; límite de 16 KB validado en local en catálogo y pedidos (`413` a 17 KB); límites del contenedor | Parcial |
 | **Elevation of Privilege** | Usuario accede a pedidos ajenos | Filtrado por identidad y `404` para recursos ajenos | Implementado (BOLA) |
@@ -120,7 +120,8 @@ amenaza son: validación JWT con `JwtBearer` (firma, emisor, audiencia,
 vigencia y allowlist `RS256`), autorización por identidad con `404` para pedidos
 ajenos, autorización por permiso exacto en `scp` o `roles` en cada endpoint de
 negocio y `/mcp` (`catalog.read`, `catalog.write`, `orders.read`,
-`orders.write`, `mcp.read`), DTOs de entrada contra
+`orders.write`, `mcp.read`), línea de auditoría `AUDIT` con identidad estable y
+`traceId` compartida por controladores y MCP (`ClaimsPrincipalExtensions`), DTOs de entrada contra
 *mass assignment*, CORS denegado por defecto, *rate limit* global por IP, límite de
 cuerpo en escrituras, `ProblemDetails` sin detalles internos en el `500`,
 cabeceras de seguridad con `Cross-Origin-Resource-Policy: same-origin`, Swagger solo en `Development`, contenedor no-root y
@@ -134,7 +135,7 @@ y consumidor idempotente por `messageId`.
 
 1. **Persistencia de laboratorio**: SQLite no ofrece backups, réplica ni alta disponibilidad, y el esquema se crea con `CREATE TABLE IF NOT EXISTS` sin migraciones versionadas. El outbox y la idempotencia protegen la entrega, no la disponibilidad del almacén.
 2. **Validación con Entra ID real pendiente**: la allowlist `RS256`, el rechazo de algoritmos y la matriz de scopes/roles están probados en local con claves y emisores generados; faltan un tenant real, el JWKS y la ejecución de la suite ampliada en CI.
-3. **Sin auditoría inmutable**: los logs no están centralizados ni firmados.
+3. **Auditoría sin almacén inmutable**: la línea `AUDIT` con identidad y `traceId` ya se escribe y prueba en local, pero los logs no están centralizados, firmados ni retenidos con política propia.
 4. **Sin WAF/API Management**: el rate limit es local y por IP.
 5. **Sin despliegue real**: la plantilla Bicep y los Private Endpoints no se han probado contra Azure.
 6. **SLO local sin calibración de producción**: el SLO de laboratorio (0 `5xx`, p95 de `200` y de `429`, `Retry-After` en todos los `429`) se midió el 2026-12-23 a 10 y 50 peticiones/s; 120/min sigue sin calibrar contra el coste real por endpoint ni contra un entorno desplegado. El `413` del cuerpo de 16 KB se validó en local el 2026-11-12 en catálogo y el 2026-12-23 en pedidos.
@@ -163,7 +164,7 @@ El workflow `.github/workflows/container-publish.yml` publica la imagen, genera 
 ## 9. Líneas de trabajo
 
 - Validar la allowlist `RS256`, el JWKS y la matriz de scopes/roles contra un tenant real de Entra ID y llevar la suite ampliada a CI.
-- Añadir auditoría persistente y correlación de `oid`/`sub`.
+- Persistir y centralizar la auditoría con retención y firma: la correlación de `oid`/`sub` y la línea `AUDIT` ya están en el código y probadas en local, pero el destino sigue siendo el log de aplicación.
 - Calibrar el rate limit contra el coste real por endpoint y un SLO de producción; el SLO local ya está medido.
 - Desplegar la plantilla Bicep en una suscripción de laboratorio y validar
   Private Endpoints, DNS y diagnóstico.

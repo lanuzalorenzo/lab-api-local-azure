@@ -11,14 +11,16 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     private readonly string _databasePath =
         Path.Combine(Path.GetTempPath(), $"ecommerce-api-tests-{Guid.NewGuid():N}.db");
+    private readonly Action<IServiceCollection>? _configureServices;
 
     public ApiFactory()
-        : this(useKestrel: false)
+        : this(useKestrel: false, configureServices: null)
     {
     }
 
-    internal ApiFactory(bool useKestrel)
+    internal ApiFactory(bool useKestrel, Action<IServiceCollection>? configureServices = null)
     {
+        _configureServices = configureServices;
         if (useKestrel)
         {
             // Kestrel enforces [RequestSizeLimit]; TestServer does not.
@@ -55,6 +57,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(
                     TestAuthHandler.SchemeName,
                     _ => { });
+
+            _configureServices?.Invoke(services);
         });
     }
 

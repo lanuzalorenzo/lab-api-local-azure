@@ -1,7 +1,7 @@
-using System.Security.Claims;
 using EcommerceApi.Application.Orders;
 using EcommerceApi.Authorization;
 using EcommerceApi.Events;
+using EcommerceApi.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -32,11 +32,7 @@ public class OrderEventsController : ControllerBase
         _timeProvider = timeProvider;
     }
 
-    private string CurrentUserId =>
-        User.FindFirstValue(ClaimTypes.NameIdentifier)
-        ?? User.FindFirstValue("oid")
-        ?? User.FindFirstValue("sub")
-        ?? throw new InvalidOperationException("The authenticated principal has no stable user identifier.");
+    private string CurrentUserId => User.GetStableUserId();
 
     /// <summary>
     /// Streams the snapshot and status of an order as server-sent events, then

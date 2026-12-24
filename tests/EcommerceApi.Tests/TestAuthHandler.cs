@@ -17,6 +17,7 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
     public const string UserHeader = "X-Test-User";
     public const string RoleHeader = "X-Test-Role";
     public const string ScopeHeader = "X-Test-Scope";
+    public const string NoStableIdHeader = "X-Test-No-Stable-Id";
 
     public TestAuthHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -37,10 +38,14 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
         var userId = userHeader.ToString();
         var claims = new List<Claim>
         {
-            new Claim(ClaimTypes.NameIdentifier, userId),
-            new Claim("sub", userId),
             new Claim(ClaimTypes.Name, userId)
         };
+
+        if (!Request.Headers.ContainsKey(NoStableIdHeader))
+        {
+            claims.Add(new Claim(ClaimTypes.NameIdentifier, userId));
+            claims.Add(new Claim("sub", userId));
+        }
 
         if (Request.Headers.TryGetValue(RoleHeader, out var roleHeader) &&
             !string.IsNullOrWhiteSpace(roleHeader))
