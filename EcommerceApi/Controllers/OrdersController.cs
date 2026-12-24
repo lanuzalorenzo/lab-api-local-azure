@@ -1,6 +1,6 @@
-using System.Security.Claims;
 using EcommerceApi.Application.Orders;
 using EcommerceApi.Authorization;
+using EcommerceApi.Identity;
 using EcommerceApi.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -31,14 +31,9 @@ public class OrdersController : ControllerBase
     }
 
     /// <summary>
-    /// Stable identity of the caller. Entra ID access tokens expose the object
-    /// identifier as oid/sub; ASP.NET Core maps sub to NameIdentifier by default.
+    /// Stable identity of the caller shared with the audit log and MCP tools.
     /// </summary>
-    private string CurrentUserId =>
-        User.FindFirstValue(ClaimTypes.NameIdentifier)
-        ?? User.FindFirstValue("oid")
-        ?? User.FindFirstValue("sub")
-        ?? throw new InvalidOperationException("The authenticated principal has no stable user identifier.");
+    private string CurrentUserId => User.GetStableUserId();
 
     /// <summary>
     /// Get the orders owned by the authenticated user, ordered by identifier

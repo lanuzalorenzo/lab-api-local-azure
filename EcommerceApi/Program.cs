@@ -13,6 +13,7 @@ using EcommerceApi.Events;
 using EcommerceApi.Infrastructure.Outbox;
 using EcommerceApi.Infrastructure.Persistence;
 using EcommerceApi.Infrastructure.Processing;
+using EcommerceApi.Logging;
 using EcommerceApi.Mcp;
 using LL.Hosting;
 using LL.Observabilidad;
@@ -224,6 +225,7 @@ app.UseApiTransportSecurity(app.Environment);
 app.UseCors("ApiCors");
 app.UseRateLimiter();
 app.UseAuthentication();
+app.UseMiddleware<AuditLogMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();

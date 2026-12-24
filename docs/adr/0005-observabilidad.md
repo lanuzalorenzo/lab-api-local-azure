@@ -1,8 +1,8 @@
 # ADR-0005 — Observabilidad: logs de plataforma y telemetría de aplicación
 
-> **Estado:** Aceptada · actualizada el 2026-11-30
+> **Estado:** Aceptada · actualizada el 2026-12-24
 > **Ámbito:** host HTTP `EcommerceApi` y Function `OrderProcessor`.
-> **Evidencia:** [`EcommerceApi/Program.cs`](../../EcommerceApi/Program.cs), [`EcommerceApi/appsettings.json`](../../EcommerceApi/appsettings.json), [`infra/main.bicep`](../../infra/main.bicep), [`tests/EcommerceApi.Tests/ObservabilityTests.cs`](../../tests/EcommerceApi.Tests/ObservabilityTests.cs), [`EcommerceApi.Infrastructure/Outbox/OutboxPublisher.cs`](../../EcommerceApi.Infrastructure/Outbox/OutboxPublisher.cs) y [`tests/EcommerceApi.Infrastructure.Tests/OutboxObservabilityTests.cs`](../../tests/EcommerceApi.Infrastructure.Tests/OutboxObservabilityTests.cs).
+> **Evidencia:** [`EcommerceApi/Program.cs`](../../EcommerceApi/Program.cs), [`EcommerceApi/appsettings.json`](../../EcommerceApi/appsettings.json), [`infra/main.bicep`](../../infra/main.bicep), [`tests/EcommerceApi.Tests/ObservabilityTests.cs`](../../tests/EcommerceApi.Tests/ObservabilityTests.cs), [`EcommerceApi.Infrastructure/Outbox/OutboxPublisher.cs`](../../EcommerceApi.Infrastructure/Outbox/OutboxPublisher.cs) y [`tests/EcommerceApi.Infrastructure.Tests/OutboxObservabilityTests.cs`](../../tests/EcommerceApi.Infrastructure.Tests/OutboxObservabilityTests.cs), [`EcommerceApi/Logging/AuditLogMiddleware.cs`](../../EcommerceApi/Logging/AuditLogMiddleware.cs) y [`tests/EcommerceApi.Tests/AuditLogTests.cs`](../../tests/EcommerceApi.Tests/AuditLogTests.cs).
 > **Relacionada con:** [ADR-0001](0001-monolito-modular-vs-microservicios.md).
 
 Cuando algo falla, la pregunta útil no es qué ha pasado, sino dónde quedó el rastro
@@ -67,6 +67,18 @@ destino garantizado.
    correlacionando el flujo HTTP, pero no se promete para el outbox. El registro
    no se copia en la API: la regla de qué se puede escribir vive en el paquete y
    se prueba una vez.
+8. **Línea de auditoría por petición.** `AuditLogMiddleware`, entre
+   `UseAuthentication` y `UseAuthorization`, registra la línea al completarse la
+   respuesta con el estado final después de los manejadores de excepciones
+   (`400`/`413` tratados, `401`, `403`, negocio o `500`):
+   `AUDIT method=<método> path=<ruta> status=<código> user=<identidad> traceId=<id>`
+   con la identidad estable compartida (`NameIdentifier`, `oid`, `sub`),
+   `anonimo` sin autenticar y `desconocido` sin identificador. Los campos se sanean
+   y limitan a 128 caracteres; no se registran cabeceras, query string, cuerpo ni
+   token. Un `429` del *rate limiter* no se audita porque `UseRateLimiter` se
+   ejecuta antes de autenticar y de este middleware. `AuditLogTests` lo verifica
+   con el esquema de test y con el pipeline real de `JwtBearer`;
+   `ClaimsPrincipalExtensionsTests` fija la precedencia de identidad.
 
 ## 3. Alternativas descartadas
 
@@ -89,6 +101,9 @@ destino garantizado.
   `traceId` W3C, el log de error se registra a nivel `Error` con la excepción y
   las opciones de logging incluyen `TraceId`/`SpanId` y scopes de consola.
 - El arranque local y las pruebas no dependen de Azure.
+- Cada petición que supera el *rate limiter* deja una línea `AUDIT` parseable con
+  estado final, identidad y `traceId`, sin datos sensibles; controladores, MCP y
+  auditoría comparten la misma resolución de identidad.
 - Las transiciones del outbox se prueban con la carga como canario: ni el éxito
   ni el error la escriben —tampoco por la excepción o los alcances—, y el
   identificador va en el alcance.
@@ -105,6 +120,8 @@ destino garantizado.
 - La misma excepción viaja a dos destinos (log y telemetría); el volumen debe
   revisarse con el primer tráfico.
 - Los logs de la Function dependen del host de Functions, fuera de este control.
+- La línea `AUDIT` es un log de aplicación: no es un almacén inmutable ni tiene
+  retención propia; firma, centralización y consulta quedan para el despliegue.
 
 **Riesgo aceptado:** la primera validación de extremo a extremo ocurre en el
 primer despliegue, no antes. El contrato de respuesta y la configuración de
@@ -125,6 +142,7 @@ por su `traceId` en Log Analytics.
 
 - [Referencia de la API](../api.md) — sección 6, contrato de errores.
 - [`tests/EcommerceApi.Tests/ObservabilityTests.cs`](../../tests/EcommerceApi.Tests/ObservabilityTests.cs) — traza, log y configuración del SDK.
+- [`tests/EcommerceApi.Tests/AuditLogTests.cs`](../../tests/EcommerceApi.Tests/AuditLogTests.cs) — línea de auditoría, identidad y ausencia de datos sensibles.
 - [App Service](../app-service.md) — sección 9, observabilidad.
 - [`infra/README.md`](../../infra/README.md) — estado real de la plantilla.
 - [Diagnóstico de App Service](https://learn.microsoft.com/azure/app-service/troubleshoot-diagnostic-logs) — tipos de log y soporte por plataforma.
