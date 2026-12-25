@@ -61,6 +61,8 @@ Antes de cambiar el parámetro a `true`:
 
 El coste de encender todo lo que la plantilla principal declara está medido en 163,76 USD/mes; la ventana de siete días, en 37,69 USD. Front Door y Bastion siguen fuera y hay que medirlos antes de aprobarlos. API Management, AKS/ACR y Sentinel tienen plantillas opt-in separadas (`infra/apim.bicep`, `infra/aks.bicep` e `infra/sentinel.bicep`), con coste medido y procedimiento en [`docs/runbooks/`](runbooks/); los planes de Defender for APIs y Defender for Containers se facturan aparte.
 
+El despliegue automatizado de la capa de red desde GitHub Actions por OIDC está preparado en [`docs/runbooks/despliegue-oidc.md`](runbooks/despliegue-oidc.md) y `.github/workflows/deploy-oidc.yml`: usa `desplegarServiciosDePago=false`, valida la red y borra el grupo temporal; no se ha ejecutado en Azure (Runbook preparado, validación estática).
+
 ## 4. Qué no se puede validar gratis
 
 Estas afirmaciones no se sostienen con la capa gratuita y no deben presentarse como probadas:

@@ -16,7 +16,7 @@ flowchart TB
     APP --> AI[Application Insights]
     PE --> KV
     PE --> APP
-    GH[GitHub Actions] -.->|OIDC, no configurado| AZ[Azure]
+    GH[GitHub Actions] -.->|OIDC, runbook preparado| AZ[Azure]
 ```
 
 ## Recursos
@@ -139,30 +139,29 @@ bicep lint infra/sentinel.bicep
 python3 scripts/check-infra-names.py infra
 ```
 
-## OIDC de GitHub Actions a Azure (diseño, no activo)
+## Despliegue por OIDC desde GitHub Actions (runbook preparado)
 
-El repositorio no incluye un workflow de despliegue. Para añadirlo de forma segura:
+`.github/workflows/deploy-oidc.yml` es un workflow manual, solo desde `main`, que
+despliega la capa sin coste con `desplegarServiciosDePago=false`:
 
-1. Crea una identidad federada en Entra ID para el repositorio (una cuenta de Azure que confía en GitHub sin contraseña guardada).
-2. Asigna permisos mínimos sobre el grupo de recursos.
-3. Guarda `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` y `AZURE_SUBSCRIPTION_ID` como variables del repositorio (no secretos de larga duración).
-4. Usa `azure/login` (v2) y `actions/checkout` (v4) fijadas a un SHA completo, con `permissions: id-token: write`:
+1. Entra en Azure con `azure/login` fijada por SHA y una identidad federada de
+   Entra ID; no guarda contraseñas ni secretos de cliente. Los identificadores
+   salen de las variables del repositorio `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
+   `AZURE_SUBSCRIPTION_ID`, `API_CLIENT_ID` y `API_AUDIENCE`.
+2. Crea el grupo temporal `rg-ecomlab-oidc-<run-id>` con etiquetas `lab`,
+   `owner` y `expires`.
+3. Despliega `infra/main.bicep` con `desplegarServiciosDePago=false`, solo VNet,
+   subredes y NSG.
+4. Valida el estado `Succeeded`, las salidas de pago vacías, que no haya otros
+   tipos de recurso y las reglas de red y subredes esperadas.
+5. Borra el grupo temporal en `always()` tras un login correcto.
 
-```yaml
-permissions:
-  id-token: write
-  contents: read
-
-steps:
-  - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-  - uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2
-    with:
-      client-id: ${{ vars.AZURE_CLIENT_ID }}
-      tenant-id: ${{ vars.AZURE_TENANT_ID }}
-      subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-```
-
-No se incluye este workflow porque el repositorio no tiene una suscripción de Azure asociada y no se ha validado el despliegue.
+El procedimiento completo —credencial federada, rol mínimo, variables, ejecución,
+validación posterior y limpieza— está en
+[`docs/runbooks/despliegue-oidc.md`](../docs/runbooks/despliegue-oidc.md). **No se
+ha ejecutado en Azure**: el workflow y el runbook solo tienen validación estática
+local y quedan pendientes de la ventana Azure. El despacho del workflow se
+comprueba además con `scripts/check-workflow-pins.py`.
 
 ## Limitaciones
 

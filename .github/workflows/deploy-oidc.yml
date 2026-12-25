@@ -1,0 +1,274 @@
+name: Despliegue de red sin coste por OIDC
+
+on:
+  workflow_dispatch:
+    inputs:
+      location:
+        description: Región de Azure para el grupo temporal.
+        required: true
+        default: westeurope
+        type: choice
+        options:
+          - westeurope
+          - northeurope
+          - spaincentral
+          - eastus
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-oidc-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  desplegar-red:
+    name: Desplegar red sin coste y retirar el grupo temporal
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RESOURCE_GROUP: rg-ecomlab-oidc-${{ github.run_id }}
+      DEPLOYMENT_NAME: red-${{ github.run_id }}
+      LOCATION: ${{ inputs.location }}
+      WORKLOAD: ecomlab
+      ENVIRONMENT_NAME: dev
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Comprobar variables de configuración
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          API_CLIENT_ID: ${{ vars.API_CLIENT_ID }}
+          API_AUDIENCE: ${{ vars.API_AUDIENCE }}
+        run: |
+          set -euo pipefail
+          : "${AZURE_CLIENT_ID:?Falta la variable de repositorio AZURE_CLIENT_ID}"
+          : "${AZURE_TENANT_ID:?Falta la variable de repositorio AZURE_TENANT_ID}"
+          : "${AZURE_SUBSCRIPTION_ID:?Falta la variable de repositorio AZURE_SUBSCRIPTION_ID}"
+          : "${API_CLIENT_ID:?Falta la variable de repositorio API_CLIENT_ID}"
+          : "${API_AUDIENCE:?Falta la variable de repositorio API_AUDIENCE}"
+
+      - name: Iniciar sesión en Azure con identidad federada
+        id: login
+        uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2.3.2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Crear el grupo de recursos temporal
+        id: crear-grupo
+        run: |
+          set -euo pipefail
+          existe="$(az group exists --name "$RESOURCE_GROUP")"
+          if [ "$existe" = "true" ]; then
+            echo "::error::El grupo $RESOURCE_GROUP ya existe; el workflow no reutiliza grupos existentes."
+            exit 1
+          fi
+          if [ "$existe" != "false" ]; then
+            echo "::error::Respuesta inesperada de az group exists: $existe"
+            exit 1
+          fi
+          expira="$(date -u -d '+1 day' +%Y-%m-%dT%H:%MZ)"
+          az group create \
+            --name "$RESOURCE_GROUP" \
+            --location "$LOCATION" \
+            --tags lab=ecomlab owner=github-actions expires="$expira" \
+            --output table
+          echo "creado=true" >> "$GITHUB_OUTPUT"
+
+      - name: Desplegar la capa sin coste
+        env:
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          API_CLIENT_ID: ${{ vars.API_CLIENT_ID }}
+          API_AUDIENCE: ${{ vars.API_AUDIENCE }}
+        run: |
+          set -euo pipefail
+          az deployment group create \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "$DEPLOYMENT_NAME" \
+            --template-file infra/main.bicep \
+            --parameters \
+              workload="$WORKLOAD" \
+              environmentName="$ENVIRONMENT_NAME" \
+              location="$LOCATION" \
+              tenantId="$AZURE_TENANT_ID" \
+              apiClientId="$API_CLIENT_ID" \
+              apiAudience="$API_AUDIENCE" \
+              desplegarServiciosDePago=false \
+            --output none
+
+      - name: Validar el despliegue de la capa sin coste
+        run: |
+          set -euo pipefail
+          estado="$(az deployment group show \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "$DEPLOYMENT_NAME" \
+            --query properties.provisioningState --output tsv)"
+          test "$estado" = "Succeeded"
+
+          az deployment group show \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "$DEPLOYMENT_NAME" \
+            --query properties.outputs --output json > "$RUNNER_TEMP/salidas.json"
+          az resource list --resource-group "$RESOURCE_GROUP" --output json > "$RUNNER_TEMP/recursos.json"
+          az network vnet list --resource-group "$RESOURCE_GROUP" --output json > "$RUNNER_TEMP/vnets.json"
+          az network nsg list --resource-group "$RESOURCE_GROUP" --output json > "$RUNNER_TEMP/nsgs.json"
+
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          base = pathlib.Path(sys.argv[1])
+
+
+          def leer(nombre):
+              return json.loads((base / nombre).read_text(encoding="utf-8"))
+
+
+          def campo(objeto, clave):
+              if clave in objeto:
+                  return objeto[clave]
+              propiedades = objeto.get("properties")
+              if isinstance(propiedades, dict):
+                  return propiedades.get(clave)
+              return None
+
+
+          salidas = leer("salidas.json")
+          for clave in ("apiHostName", "keyVaultName", "logAnalyticsWorkspaceId", "apiPrincipalId"):
+              if salidas.get(clave, {}).get("value") != "":
+                  raise SystemExit(f"La salida {clave} debería estar vacía con desplegarServiciosDePago=false")
+
+          recursos = leer("recursos.json")
+          tipos = sorted({recurso.get("type", "") for recurso in recursos})
+          permitidos = {
+              "Microsoft.Network/networkSecurityGroups",
+              "Microsoft.Network/virtualNetworks",
+              "Microsoft.Network/virtualNetworks/subnets",
+          }
+          fuera = sorted(set(tipos) - permitidos)
+          if fuera:
+              raise SystemExit(f"Tipos de recurso fuera de la capa sin coste: {', '.join(fuera)}")
+          if "Microsoft.Network/virtualNetworks" not in tipos:
+              raise SystemExit("No se desplegó la VNet")
+          if "Microsoft.Network/networkSecurityGroups" not in tipos:
+              raise SystemExit("No se desplegó el NSG")
+
+          vnets = leer("vnets.json")
+          if len(vnets) != 1:
+              raise SystemExit(f"Se esperaba una VNet y hay {len(vnets)}")
+          subredes = vnets[0].get("subnets", [])
+          if len(subredes) != 2:
+              raise SystemExit(f"Se esperaban dos subredes y hay {len(subredes)}")
+          app = next(
+              (
+                  subred
+                  for subred in subredes
+                  if any(
+                      campo(delegacion, "serviceName") == "Microsoft.Web/serverFarms"
+                      for delegacion in subred.get("delegations", [])
+                  )
+              ),
+              None,
+          )
+          if app is None:
+              raise SystemExit("La subred de la API no está delegada en Microsoft.Web/serverFarms")
+          if not campo(app, "networkSecurityGroup"):
+              raise SystemExit("La subred de la API no está asociada al NSG")
+          privadas = [subred for subred in subredes if subred is not app]
+          if len(privadas) != 1:
+              raise SystemExit("No se encontró la subred de Private Endpoints")
+          if campo(privadas[0], "privateEndpointNetworkPolicies") != "Disabled":
+              raise SystemExit("privateEndpointNetworkPolicies debería ser Disabled en la subred de Private Endpoints")
+
+          nsgs = leer("nsgs.json")
+          if len(nsgs) != 1:
+              raise SystemExit(f"Se esperaba un NSG y hay {len(nsgs)}")
+          reglas = {regla.get("name"): regla for regla in nsgs[0].get("securityRules", [])}
+          esperadas = {"DenyAllInbound", "AllowHttpsFromVirtualNetwork", "AllowAzureLoadBalancer"}
+          if set(reglas) != esperadas:
+              raise SystemExit(
+                  f"Reglas NSG inesperadas: sobran {sorted(set(reglas) - esperadas)}; "
+                  f"faltan {sorted(esperadas - set(reglas))}"
+              )
+          denegar = reglas.get("DenyAllInbound")
+          if denegar is None:
+              raise SystemExit("Falta la regla DenyAllInbound")
+          if (
+              campo(denegar, "direction"),
+              campo(denegar, "access"),
+              campo(denegar, "priority"),
+          ) != ("Inbound", "Deny", 4096):
+              raise SystemExit("DenyAllInbound no tiene direction=Inbound, access=Deny, priority=4096")
+          https = reglas.get("AllowHttpsFromVirtualNetwork")
+          if https is None:
+              raise SystemExit("Falta la regla AllowHttpsFromVirtualNetwork")
+          if (
+              campo(https, "direction"),
+              campo(https, "access"),
+              campo(https, "protocol"),
+              campo(https, "sourceAddressPrefix"),
+              campo(https, "destinationPortRange"),
+          ) != ("Inbound", "Allow", "Tcp", "VirtualNetwork", "443"):
+              raise SystemExit("AllowHttpsFromVirtualNetwork no tiene la definición esperada")
+          balanceador = reglas.get("AllowAzureLoadBalancer")
+          if balanceador is None:
+              raise SystemExit("Falta la regla AllowAzureLoadBalancer")
+          if (
+              campo(balanceador, "direction"),
+              campo(balanceador, "access"),
+              campo(balanceador, "protocol"),
+              campo(balanceador, "sourceAddressPrefix"),
+              campo(balanceador, "destinationPortRange"),
+          ) != ("Inbound", "Allow", "*", "AzureLoadBalancer", "*"):
+              raise SystemExit("AllowAzureLoadBalancer no tiene la definición esperada")
+
+          print("Validación posterior correcta: VNet, dos subredes, NSG y salidas de pago vacías.")
+          PY
+
+      - name: Borrar el grupo de recursos temporal
+        if: always() && steps.login.outcome == 'success' && steps.crear-grupo.outputs.creado == 'true'
+        run: |
+          set -euo pipefail
+          case "$RESOURCE_GROUP" in
+            rg-ecomlab-oidc-*) ;;
+            *)
+              echo "::error::Nombre de grupo inesperado: $RESOURCE_GROUP"
+              exit 1
+              ;;
+          esac
+          existe="$(az group exists --name "$RESOURCE_GROUP")"
+          if [ "$existe" = "false" ]; then
+            echo "El grupo $RESOURCE_GROUP no existe; no hay nada que borrar."
+            exit 0
+          fi
+          if [ "$existe" != "true" ]; then
+            echo "::error::Respuesta inesperada de az group exists: $existe"
+            exit 1
+          fi
+          az group delete --name "$RESOURCE_GROUP" --yes --no-wait --output none
+          for intento in $(seq 1 60); do
+            existe="$(az group exists --name "$RESOURCE_GROUP")"
+            if [ "$existe" = "false" ]; then
+              echo "Grupo temporal eliminado: $RESOURCE_GROUP"
+              exit 0
+            fi
+            if [ "$existe" != "true" ]; then
+              echo "::error::Respuesta inesperada de az group exists: $existe"
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "::error::El grupo $RESOURCE_GROUP sigue existiendo tras 10 minutos."
+          exit 1
