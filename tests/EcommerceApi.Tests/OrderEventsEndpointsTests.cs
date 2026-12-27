@@ -9,6 +9,8 @@ namespace EcommerceApi.Tests;
 
 public sealed class OrderEventsEndpointsTests : IClassFixture<ApiFactory>
 {
+    private static readonly int[] OneProductId = [1];
+
     private readonly ApiFactory _factory;
 
     public OrderEventsEndpointsTests(ApiFactory factory)
@@ -38,7 +40,7 @@ public sealed class OrderEventsEndpointsTests : IClassFixture<ApiFactory>
 
     private static async Task<int> CreateOrderAsync(HttpClient client)
     {
-        using var response = await client.PostAsJsonAsync("/api/orders", new { productIds = new[] { 1 } });
+        using var response = await client.PostAsJsonAsync("/api/orders", new { productIds = OneProductId });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
         using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -64,17 +66,17 @@ public sealed class OrderEventsEndpointsTests : IClassFixture<ApiFactory>
         await using var events = SseParser.Create(stream).EnumerateAsync(cancellation.Token).GetAsyncEnumerator();
 
         Assert.True(await events.MoveNextAsync());
-        Assert.Equal(OrderEventStreamTestNames.Snapshot, events.Current.EventType);
+        Assert.Equal(OrderEventFeedTestNames.Snapshot, events.Current.EventType);
         var snapshot = JsonDocument.Parse(events.Current.Data);
         Assert.Equal(orderId, snapshot.RootElement.GetProperty("pedidoId").GetInt32());
 
         Assert.True(await events.MoveNextAsync());
-        Assert.Equal(OrderEventStreamTestNames.Status, events.Current.EventType);
+        Assert.Equal(OrderEventFeedTestNames.Status, events.Current.EventType);
         var status = JsonDocument.Parse(events.Current.Data);
         Assert.Equal("confirmado", status.RootElement.GetProperty("estado").GetString());
 
         Assert.True(await events.MoveNextAsync());
-        Assert.Equal(OrderEventStreamTestNames.Heartbeat, events.Current.EventType);
+        Assert.Equal(OrderEventFeedTestNames.Heartbeat, events.Current.EventType);
     }
 
     [Fact]
@@ -96,7 +98,7 @@ public sealed class OrderEventsEndpointsTests : IClassFixture<ApiFactory>
         await using var events = parser.EnumerateAsync(cancellation.Token).GetAsyncEnumerator();
 
         Assert.True(await events.MoveNextAsync());
-        Assert.Equal(OrderEventStreamTestNames.Snapshot, events.Current.EventType);
+        Assert.Equal(OrderEventFeedTestNames.Snapshot, events.Current.EventType);
 
         cancellation.Cancel();
 
@@ -109,7 +111,7 @@ public sealed class OrderEventsEndpointsTests : IClassFixture<ApiFactory>
             while (await events.MoveNextAsync())
             {
                 extraEvents++;
-                Assert.NotEqual(OrderEventStreamTestNames.Heartbeat, events.Current.EventType);
+                Assert.NotEqual(OrderEventFeedTestNames.Heartbeat, events.Current.EventType);
             }
         }
         catch (OperationCanceledException)
@@ -159,7 +161,7 @@ public sealed class OrderEventsEndpointsTests : IClassFixture<ApiFactory>
 /// Keeps the event names in one place without exposing the production constants
 /// as part of the test contract.
 /// </summary>
-internal static class OrderEventStreamTestNames
+internal static class OrderEventFeedTestNames
 {
     public const string Snapshot = "pedido";
     public const string Status = "estado";

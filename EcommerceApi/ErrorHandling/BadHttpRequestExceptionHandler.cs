@@ -8,7 +8,7 @@ namespace EcommerceApi.ErrorHandling;
 /// reaches the action. A body over the declared limit must surface as 413, not as
 /// the generic 500 that the default exception handler would produce.
 /// </summary>
-public sealed class BadHttpRequestExceptionHandler : IExceptionHandler
+public sealed partial class BadHttpRequestExceptionHandler : IExceptionHandler
 {
     private readonly IProblemDetailsService _problemDetails;
     private readonly ILogger<BadHttpRequestExceptionHandler> _logger;
@@ -35,10 +35,7 @@ public sealed class BadHttpRequestExceptionHandler : IExceptionHandler
             ? badRequest.StatusCode
             : StatusCodes.Status400BadRequest;
 
-        _logger.LogWarning(
-            badRequest,
-            "Kestrel rejected the request with status {StatusCode}.",
-            statusCode);
+        LogPeticionRechazada(_logger, badRequest, statusCode);
 
         httpContext.Response.StatusCode = statusCode;
 
@@ -60,4 +57,7 @@ public sealed class BadHttpRequestExceptionHandler : IExceptionHandler
 
         return true;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Kestrel rejected the request with status {StatusCode}.")]
+    private static partial void LogPeticionRechazada(ILogger logger, Exception exception, int statusCode);
 }

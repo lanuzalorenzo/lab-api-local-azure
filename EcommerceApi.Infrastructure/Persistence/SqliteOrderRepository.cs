@@ -27,7 +27,7 @@ public sealed class SqliteOrderRepository : IOrderRepository
             order.CreatedAt.ToString("O", CultureInfo.InvariantCulture));
         insertOrder.Parameters.AddWithValue("$totalCents", MoneyCents.ToCents(order.Total.Amount));
 
-        var id = Convert.ToInt32(await insertOrder.ExecuteScalarAsync(cancellationToken));
+        var id = Convert.ToInt32(await insertOrder.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
         order.AssignIdentity(id);
 
         foreach (var line in order.Lines)

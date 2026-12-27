@@ -24,6 +24,8 @@ namespace EcommerceApi.Tests;
 /// </summary>
 public sealed class JwtBearerTests
 {
+    private static readonly int[] OneProductId = [1];
+
     private const string Audience = "api://11111111-1111-1111-1111-111111111111";
     private const string Issuer =
         "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0";
@@ -353,7 +355,7 @@ public sealed class JwtBearerTests
 
         var response = await client.PostAsJsonAsync(
             "/api/orders",
-            new { productIds = new[] { 1 } });
+            new { productIds = OneProductId });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -369,7 +371,7 @@ public sealed class JwtBearerTests
 
         var response = await client.PostAsJsonAsync(
             "/api/orders",
-            new { productIds = new[] { 1 } });
+            new { productIds = OneProductId });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
@@ -414,7 +416,7 @@ public sealed class JwtBearerTests
 
         var createResponse = await client.PostAsJsonAsync(
             "/api/orders",
-            new { productIds = new[] { 1 } });
+            new { productIds = OneProductId });
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
         using var payload = JsonDocument.Parse(await createResponse.Content.ReadAsStringAsync());
         var orderId = payload.RootElement.GetProperty("id").GetInt32();
@@ -442,7 +444,7 @@ public sealed class JwtBearerTests
 
         var createResponse = await writer.PostAsJsonAsync(
             "/api/orders",
-            new { productIds = new[] { 1 } });
+            new { productIds = OneProductId });
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
         using var payload = JsonDocument.Parse(await createResponse.Content.ReadAsStringAsync());
         var orderId = payload.RootElement.GetProperty("id").GetInt32();
@@ -508,7 +510,7 @@ public sealed class JwtBearerTests
 
         var createResponse = await ownerClient.PostAsJsonAsync(
             "/api/orders",
-            new { productIds = new[] { 1 } });
+            new { productIds = OneProductId });
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
 
         using var payload = JsonDocument.Parse(await createResponse.Content.ReadAsStringAsync());

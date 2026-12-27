@@ -13,13 +13,23 @@ Este repositorio estrena lo que después se aplica en otro sitio: una versión n
 
 ## Arquitectura
 
-- Desacoplada: `Domain` sin dependencias, `Application` solo `Domain`, `Infrastructure` de ambas y el host compone todo. Verificado en `tests/EcommerceApi.Architecture.Tests`; no debilites esa separación.
+- Desacoplada: `Domain` y `Contracts` sin dependencias, `Application` depende de `Domain` y `Contracts`, `Infrastructure` de `Application`, `Domain` y `Contracts` y el host compone todo. Verificado en `tests/EcommerceApi.Architecture.Tests`; no debilites esa separación.
 - Toda decisión estructural se documenta como ADR en `docs/adr/`.
 - `Directory.Build.props` fija la configuración común de compilación y `Directory.Packages.props` la única versión de cada paquete; los `.csproj` no repiten `Nullable`, `ImplicitUsings` ni `Version`. Ver [ADR-0008](docs/adr/0008-configuracion-de-compilacion-y-paquetes-centralizada.md).
 - La versión de .NET, las actualizaciones mayores y las dependencias directas y transitivas siguen la [política de plataforma](https://github.com/lanuzalorenzo/core/blob/main/docs/versiones-y-dependencias.md): LTS, mayores de la familia bloqueados y pin de transitivas en el centro.
 - `global.json` fija el SDK en un mínimo —hoy 10.0.115, `rollForward: latestFeature`—: un `10.0.x` igual o posterior compila, otra rama mayor se detiene. El protocolo de cambio de versión está en [ADR-0010](docs/adr/0010-plataforma-dotnet-y-ciclo-de-vida.md).
 - `functions/` contiene el procesador de pedidos; los diseños de plataforma están en `docs/app-service.md`, `docs/functions.md` y `docs/ai-integration.md`. Si un cambio los contradice, actualiza el documento en el mismo lote.
 - `infra/main.bicep` es la infraestructura; sin recursos públicos por defecto y con el parámetro `desplegarServiciosDePago` —por defecto `false`— que despliega solo la red y deja fuera la capa de servicios ([ADR-0012](docs/adr/0012-despliegue-por-capas-de-coste.md)). API Management, AKS/ACR y Sentinel viven en plantillas opt-in separadas (`infra/apim.bicep`, `infra/aks.bicep` e `infra/sentinel.bicep`), con sus runbooks en `docs/runbooks/`, para no encarecer el despliegue por defecto ([ADR-0014](docs/adr/0014-apim-optin-sku-developer.md)). Los nombres de recurso salen de la función `resourceName` —tipo, carga, entorno y región, con las abreviaturas del CAF—, salvo los que fija la plataforma (`logs`, las zonas DNS privadas y `policy` de las políticas de APIM); el nombre de ACR omite los guiones porque el registro no los admite, sin salir de `resourceName` ([ADR-0011](docs/adr/0011-nombres-de-recurso-caf.md) y [ADR-0015](docs/adr/0015-aks-acr-optin-y-nombre-de-acr.md)). El CI rechaza un nombre escrito a mano con `scripts/check-infra-names.py`.
+
+## Código
+
+Se aplica la guía pública [Convenciones de código](https://github.com/lanuzalorenzo/shared-dotnet/blob/main/docs/convenciones-de-codigo.md):
+
+- **DDD pragmático:** invariantes en `Domain`, casos de uso y puertos en `Application`, adaptadores en `Infrastructure`, composición en el host; sin MediatR, AutoMapper, CQRS genérico ni repositorio genérico sin ADR. La separación de capas y los patrones están en los [ADR 0002](docs/adr/0002-capas-y-regla-de-dependencias.md), [0003](docs/adr/0003-cqrs-ligero-en-pedidos.md) y [0017](docs/adr/0017-reglas-de-validacion-como-estrategias.md) y en [`patrones-diseno.md`](docs/patrones-diseno.md); las pruebas de arquitectura bloquean las dependencias prohibidas.
+- **SOLID:** una responsabilidad por clase, dependencias por constructor, interfaces pequeñas del consumidor, composición frente a herencia, sin service locator ni estado estático mutable; opciones tipadas validadas al arrancar.
+- **TDD y pruebas:** todo cambio de comportamiento empieza con una prueba que falla por la razón esperada; rojo-verde-refactor. Dominio y aplicación con dobles, sin red, reloj real ni esperas; infraestructura con base de prueba y fixtures sintéticos; contrato y arquitectura con pruebas propias. Un control nuevo entra con su prueba y no se debilita una prueba para que pase el código.
+- **Código limpio y errores:** nombres que dicen intención; funciones pequeñas, retorno temprano, sin código muerto ni comentado; comentar el porqué; sin abstracción especulativa ni duplicación de reglas o validaciones; el borde valida y devuelve ProblemDetails; excepciones solo para invariantes rotas; no capturar `Exception` genérica ni tragar errores.
+- **Configuración centralizada:** `Directory.Build.props` fija la compilación común (`Nullable`, `ImplicitUsings`, `TreatWarningsAsErrors`, `AnalysisLevel` `latest-recommended`, `EnforceCodeStyleInBuild`, `NuGetAudit` con `NU1901`–`NU1904` como errores) y `Directory.Packages.props` la única versión de cada paquete. Los `.csproj` no repiten esas propiedades ni llevan `Version`; `.editorconfig` solo desactiva un analizador con motivo escrito.
 
 ## Seguridad
 

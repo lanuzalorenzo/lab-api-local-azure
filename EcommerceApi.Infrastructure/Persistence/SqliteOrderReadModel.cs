@@ -169,7 +169,7 @@ public sealed class SqliteOrderReadModel : IOrderReadModel
 
     private async Task<Dictionary<int, List<int>>> LoadLinesAsync(
         SqliteConnection connection,
-        IReadOnlyList<int> orderIds,
+        List<int> orderIds,
         CancellationToken cancellationToken)
     {
         if (orderIds.Count == 0)

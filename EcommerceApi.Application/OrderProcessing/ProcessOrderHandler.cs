@@ -35,7 +35,7 @@ public sealed class ProcessOrderHandler : IProcessOrderHandler
 
     private readonly IProcessedMessageStore _processedMessages;
     private readonly TimeProvider _clock;
-    private readonly IReadOnlyList<IOrderMessageRule> _rules;
+    private readonly IOrderMessageRule[] _rules;
 
     public ProcessOrderHandler(
         IProcessedMessageStore processedMessages,
@@ -46,7 +46,7 @@ public sealed class ProcessOrderHandler : IProcessOrderHandler
         _clock = clock;
         ArgumentNullException.ThrowIfNull(rules);
         _rules = rules.ToArray();
-        if (_rules.Count == 0)
+        if (_rules.Length == 0)
         {
             throw new ArgumentException("At least one order message rule is required.", nameof(rules));
         }

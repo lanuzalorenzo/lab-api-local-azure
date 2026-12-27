@@ -37,5 +37,13 @@ public readonly record struct Money : IComparable<Money>
     public static Money operator +(Money left, Money right) =>
         new(left.Amount + right.Amount);
 
+    public static bool operator <(Money left, Money right) => left.CompareTo(right) < 0;
+
+    public static bool operator <=(Money left, Money right) => left.CompareTo(right) <= 0;
+
+    public static bool operator >(Money left, Money right) => left.CompareTo(right) > 0;
+
+    public static bool operator >=(Money left, Money right) => left.CompareTo(right) >= 0;
+
     public int CompareTo(Money other) => Amount.CompareTo(other.Amount);
 }

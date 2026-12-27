@@ -10,7 +10,7 @@ namespace EcommerceApi.Logging;
 /// handler finishes. The line carries identity, method, path and status only;
 /// headers, query strings, bodies and tokens are never logged.
 /// </summary>
-public sealed class AuditLogMiddleware
+public sealed partial class AuditLogMiddleware
 {
     private const int MaxFieldLength = 128;
     private readonly RequestDelegate _next;
@@ -33,18 +33,15 @@ public sealed class AuditLogMiddleware
 
         context.Response.OnCompleted(() =>
         {
-            _logger.LogInformation(
-                "AUDIT method={Method} path={Path} status={Status} user={User} traceId={TraceId}",
-                method,
-                path,
-                context.Response.StatusCode,
-                user,
-                traceId);
+            LogAudit(_logger, method, path, context.Response.StatusCode, user, traceId);
             return Task.CompletedTask;
         });
 
         return _next(context);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "AUDIT method={Method} path={Path} status={Status} user={User} traceId={TraceId}")]
+    private static partial void LogAudit(ILogger logger, string method, string path, int status, string user, string traceId);
 
     private static string ResolveUser(System.Security.Claims.ClaimsPrincipal? principal)
     {

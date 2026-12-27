@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 
 namespace EcommerceApi.Infrastructure.Persistence;
@@ -82,7 +83,7 @@ public sealed class SqliteSchemaInitializer
     {
         await using var countCommand = connection.CreateCommand();
         countCommand.CommandText = "SELECT COUNT(*) FROM Products;";
-        var count = Convert.ToInt64(await countCommand.ExecuteScalarAsync(cancellationToken));
+        var count = Convert.ToInt64(await countCommand.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
 
         if (count > 0)
         {

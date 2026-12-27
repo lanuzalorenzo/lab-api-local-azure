@@ -11,6 +11,9 @@ namespace EcommerceApi.Tests;
 
 public sealed class McpToolsTests : IClassFixture<ApiFactory>
 {
+    private static readonly int[] OneProductId = [1];
+    private static readonly int[] TwoProductIds = [1, 2];
+
     private readonly ApiFactory _factory;
 
     public McpToolsTests(ApiFactory factory)
@@ -61,7 +64,7 @@ public sealed class McpToolsTests : IClassFixture<ApiFactory>
         using var orderClient = CreateClient(user, OrderWriteScopes);
         using var createResponse = await orderClient.PostAsJsonAsync(
             "/api/orders",
-            new { productIds = new[] { 1, 2 } });
+            new { productIds = TwoProductIds });
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
 
         using var httpClient = CreateClient(user, McpScopes);
@@ -101,7 +104,7 @@ public sealed class McpToolsTests : IClassFixture<ApiFactory>
 
         using var createResponse = await ownerOrderClient.PostAsJsonAsync(
             "/api/orders",
-            new { productIds = new[] { 1 } });
+            new { productIds = OneProductId });
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
 
         using var created = JsonDocument.Parse(await createResponse.Content.ReadAsStringAsync());

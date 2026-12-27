@@ -1,3 +1,4 @@
+using System.Globalization;
 using EcommerceApi.Application.Abstractions;
 using EcommerceApi.Domain.Products;
 
@@ -59,7 +60,7 @@ public sealed class SqliteProductRepository : IProductRepository
         command.Parameters.AddWithValue("$priceCents", MoneyCents.ToCents(product.Price.Amount));
         command.Parameters.AddWithValue("$stock", product.Stock);
 
-        var id = Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
+        var id = Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
         product.AssignIdentity(id);
     }
 

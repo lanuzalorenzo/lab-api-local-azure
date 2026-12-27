@@ -9,6 +9,10 @@ namespace EcommerceApi.Tests;
 
 public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
 {
+    private static readonly int[] OneProductId = [1];
+    private static readonly int[] TwoProductIds = [1, 2];
+    private static readonly int[] UnknownProductIds = [999_999];
+
     private readonly ApiFactory _factory;
 
     public OrdersEndpointsTests(ApiFactory factory)
@@ -44,7 +48,7 @@ public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
     {
         using var client = CreateClient($"no-write-{Guid.NewGuid():N}", ReadScopes);
 
-        var response = await client.PostAsJsonAsync("/api/orders", new { productIds = new[] { 1 } });
+        var response = await client.PostAsJsonAsync("/api/orders", new { productIds = OneProductId });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -64,7 +68,7 @@ public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
     {
         using var client = CreateClient($"unknown-{Guid.NewGuid():N}", WriteScopes);
 
-        var response = await client.PostAsJsonAsync("/api/orders", new { productIds = new[] { 999_999 } });
+        var response = await client.PostAsJsonAsync("/api/orders", new { productIds = UnknownProductIds });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -75,7 +79,7 @@ public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
         using var ownerClient = CreateClient($"owner-{Guid.NewGuid():N}", ReadWriteScopes);
         using var otherClient = CreateClient($"other-{Guid.NewGuid():N}", ReadScopes);
 
-        var createResponse = await ownerClient.PostAsJsonAsync("/api/orders", new { productIds = new[] { 1, 2 } });
+        var createResponse = await ownerClient.PostAsJsonAsync("/api/orders", new { productIds = TwoProductIds });
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
 
         using var payload = JsonDocument.Parse(await createResponse.Content.ReadAsStringAsync());
@@ -95,7 +99,7 @@ public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
         using var ownerClient = CreateClient(owner, ReadWriteScopes);
         using var otherClient = CreateClient($"list-other-{Guid.NewGuid():N}", ReadScopes);
 
-        var createResponse = await ownerClient.PostAsJsonAsync("/api/orders", new { productIds = new[] { 1 } });
+        var createResponse = await ownerClient.PostAsJsonAsync("/api/orders", new { productIds = OneProductId });
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
 
         var ownerOrders = await ownerClient.GetFromJsonAsync<OrderPage>("/api/orders");
@@ -116,7 +120,7 @@ public sealed class OrdersEndpointsTests : IClassFixture<ApiFactory>
         {
             var createResponse = await client.PostAsJsonAsync(
                 "/api/orders",
-                new { productIds = new[] { 1 } });
+                new { productIds = OneProductId });
             Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
         }
 

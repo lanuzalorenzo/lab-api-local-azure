@@ -11,7 +11,7 @@ namespace EcommerceApi.ErrorHandling;
 /// inconsistent price). The handler is a safety net: with the current endpoints the
 /// transport contract covers the same rules first.
 /// </summary>
-public sealed class DomainExceptionHandler : IExceptionHandler
+public sealed partial class DomainExceptionHandler : IExceptionHandler
 {
     private readonly IProblemDetailsService _problemDetails;
     private readonly ILogger<DomainExceptionHandler> _logger;
@@ -34,7 +34,7 @@ public sealed class DomainExceptionHandler : IExceptionHandler
             return false;
         }
 
-        _logger.LogWarning(domainException, "A domain invariant was violated.");
+        LogDominioViolado(_logger, domainException);
 
         httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
 
@@ -52,4 +52,7 @@ public sealed class DomainExceptionHandler : IExceptionHandler
 
         return true;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A domain invariant was violated.")]
+    private static partial void LogDominioViolado(ILogger logger, Exception exception);
 }

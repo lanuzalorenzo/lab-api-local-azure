@@ -10,6 +10,7 @@ namespace EcommerceApi.UnitTests.Application;
 public sealed class CreateOrderHandlerTests
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 22, 10, 0, 0, TimeSpan.Zero);
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
     private static (
         CreateOrderHandler Handler,
@@ -113,7 +114,7 @@ public sealed class CreateOrderHandlerTests
 
         var integrationEvent = JsonSerializer.Deserialize<OrderCreatedV1>(
             message.Payload,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            SerializerOptions);
 
         Assert.NotNull(integrationEvent);
         Assert.Equal(result.Order.Id, integrationEvent.OrderId);

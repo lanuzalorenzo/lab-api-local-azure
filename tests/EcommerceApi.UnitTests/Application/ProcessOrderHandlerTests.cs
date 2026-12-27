@@ -9,9 +9,10 @@ namespace EcommerceApi.UnitTests.Application;
 public sealed class ProcessOrderHandlerTests
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 22, 10, 0, 0, TimeSpan.Zero);
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
     private static string Serialize(OrderCreatedV1 message) =>
-        JsonSerializer.Serialize(message, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        JsonSerializer.Serialize(message, SerializerOptions);
 
     private static OrderCreatedV1 ValidMessage(string messageId = "1:v1") =>
         new(

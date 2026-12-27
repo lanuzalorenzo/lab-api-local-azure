@@ -35,4 +35,19 @@ public sealed class MoneyTests
 
         Assert.Equal(29.97m, lineTotal.Amount);
     }
+
+    [Fact]
+    public void ComparisonOperators_FollowTheAmount()
+    {
+        var menor = Money.From(10.00m);
+        var igual = Money.From(10m);
+        var mayor = Money.From(10.01m);
+
+        Assert.True(menor < mayor);
+        Assert.True(menor <= igual);
+        Assert.True(mayor > menor);
+        Assert.True(mayor >= igual);
+        Assert.False(mayor < igual);
+        Assert.False(menor > igual);
+    }
 }
