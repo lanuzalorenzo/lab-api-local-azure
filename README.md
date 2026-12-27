@@ -64,7 +64,7 @@ Resumen; el detalle con pruebas y límites está en [`docs/capacidades.md`](docs
 | Aviso de secretos antes del commit (hook local) | Parcial: opt-in por clon |
 | Acciones de terceros fijadas a SHA completo | Validado (CI, 2026-12-21; local, 2026-12-25): 33 referencias locales, 24 por SHA, 9 propias y 0 hallazgos (incluye `deploy-oidc.yml` y `dast.yml`); paso del job `build-and-test` con 29 referencias en el run [50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) |
 | Contrato de error único (`400`, `404`, `500`) sin fugas en el `500` | Validado (CI) |
-| Arquitectura por capas verificada con pruebas | Validado (CI) |
+| Arquitectura por capas verificada con pruebas | Parcial (local, 2026-12-27; CI del lote pendiente): `LayerDependencyTests` (9 casos) |
 | Outbox transaccional y consumidor idempotente | Validado (CI, local) |
 | Publicación en Service Bus (emulador local) | Parcial: emulador local, sin namespace real |
 | Function desplegada | Diseño |
@@ -127,7 +127,7 @@ docker build --secret id=github_token,env=GH_PACKAGES_TOKEN -t ecommerce-api -f 
 
 ### Compilación y versiones
 
-`Directory.Build.props` fija la configuración común de compilación —`Nullable`, `ImplicitUsings`, avisos como errores y auditoría NuGet— y `Directory.Packages.props` declara una sola vez la versión de cada paquete. Los `.csproj` solo declaran qué referencian y sus ajustes propios, sin repetir `Nullable`, `ImplicitUsings` ni `Version`. La decisión y sus límites están en [ADR-0008](docs/adr/0008-configuracion-de-compilacion-y-paquetes-centralizada.md).
+`Directory.Build.props` fija la configuración común de compilación —`Nullable`, `ImplicitUsings`, avisos como errores, `AnalysisLevel` `latest-recommended`, `EnforceCodeStyleInBuild` y auditoría NuGet con `NU1901`–`NU1904` como errores—, `.editorconfig` fija formato y analizadores y `Directory.Packages.props` declara una sola vez la versión de cada paquete. Los `.csproj` solo declaran qué referencian y sus ajustes propios, sin repetir `Nullable`, `ImplicitUsings` ni `Version`. La decisión y sus límites están en [ADR-0008](docs/adr/0008-configuracion-de-compilacion-y-paquetes-centralizada.md).
 
 ### Pruebas
 
@@ -135,7 +135,7 @@ docker build --secret id=github_token,env=GH_PACKAGES_TOKEN -t ecommerce-api -f 
 dotnet test EcommerceApi.sln
 ```
 
-Cuatro suites (dominio y handlers, arquitectura, infraestructura sobre SQLite e integración HTTP): **163 pruebas**. La mayoría de las de integración usan un esquema de autenticación de test; `JwtBearerTests` usa el pipeline real con emisor RSA local, `AuditLogTests` comprueba la línea de auditoría con identidad, `RequestBodyLimitTests` arranca Kestrel en proceso para el límite de cuerpo y cada factory crea su propia base temporal. El desglose está en [`docs/capacidades.md`](docs/capacidades.md#1-verificación-en-un-bloque).
+Cuatro suites (dominio y handlers, arquitectura, infraestructura sobre SQLite e integración HTTP): **166 pruebas**. La mayoría de las de integración usan un esquema de autenticación de test; `JwtBearerTests` usa el pipeline real con emisor RSA local, `AuditLogTests` comprueba la línea de auditoría con identidad, `RequestBodyLimitTests` arranca Kestrel en proceso para el límite de cuerpo y cada factory crea su propia base temporal. El desglose está en [`docs/capacidades.md`](docs/capacidades.md#1-verificación-en-un-bloque).
 
 ### Hook local de secretos
 

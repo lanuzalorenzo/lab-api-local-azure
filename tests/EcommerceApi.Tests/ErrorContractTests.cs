@@ -17,6 +17,8 @@ namespace EcommerceApi.Tests;
 /// </summary>
 public sealed class ErrorContractTests
 {
+    private static readonly int[] MissingProductIds = [999999];
+
     private const string Secret = "boom-secreto";
 
     [Fact]
@@ -56,7 +58,7 @@ public sealed class ErrorContractTests
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "probe");
         client.DefaultRequestHeaders.Add(TestAuthHandler.ScopeHeader, ApiScopes.OrdersWrite);
 
-        var response = await client.PostAsJsonAsync("/api/orders", new { productIds = new[] { 999999 } });
+        var response = await client.PostAsJsonAsync("/api/orders", new { productIds = MissingProductIds });
 
         await AssertProblemAsync(response, HttpStatusCode.BadRequest, "Products not found: 999999");
     }

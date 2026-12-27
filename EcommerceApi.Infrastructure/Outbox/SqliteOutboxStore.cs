@@ -95,7 +95,7 @@ public sealed class SqliteOutboxStore : IOutboxWriter, IOutboxStore
     public async Task MarkFailedAsync(
         long id,
         int attempts,
-        string error,
+        string errorMessage,
         bool deadLetter,
         DateTime now,
         CancellationToken cancellationToken = default)
@@ -113,7 +113,7 @@ public sealed class SqliteOutboxStore : IOutboxWriter, IOutboxStore
             """;
         command.Parameters.AddWithValue("$id", id);
         command.Parameters.AddWithValue("$attempts", attempts);
-        command.Parameters.AddWithValue("$error", error);
+        command.Parameters.AddWithValue("$error", errorMessage);
         command.Parameters.AddWithValue("$deadLetter", deadLetter ? 1 : 0);
         command.Parameters.AddWithValue("$now", now.ToString("O", CultureInfo.InvariantCulture));
 

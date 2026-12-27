@@ -10,7 +10,7 @@ namespace OrderProcessor;
 /// deserialize the broker message, delegate to <see cref="IProcessOrderHandler"/>
 /// and let the trigger retry (and eventually dead-letter) on rejection.
 /// </summary>
-public sealed class ProcessOrderFunction
+public sealed partial class ProcessOrderFunction
 {
     private readonly IProcessOrderHandler _handler;
     private readonly ILogger<ProcessOrderFunction> _logger;
@@ -34,9 +34,7 @@ public sealed class ProcessOrderFunction
 
         if (result.Duplicate)
         {
-            _logger.LogInformation(
-                "Message {MessageId} was already processed; delivery is acknowledged without repeating effects.",
-                message.MessageId);
+            LogYaProcesado(_logger, message.MessageId);
             return;
         }
 
@@ -48,9 +46,12 @@ public sealed class ProcessOrderFunction
                 $"Rejected order message {message.MessageId}: {string.Join(" ", result.Errors)}");
         }
 
-        _logger.LogInformation(
-            "Order message {MessageId} processed successfully (delivery count {DeliveryCount}).",
-            message.MessageId,
-            message.DeliveryCount);
+        LogProcesado(_logger, message.MessageId, message.DeliveryCount);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Message {MessageId} was already processed; delivery is acknowledged without repeating effects.")]
+    private static partial void LogYaProcesado(ILogger logger, string messageId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Order message {MessageId} processed successfully (delivery count {DeliveryCount}).")]
+    private static partial void LogProcesado(ILogger logger, string messageId, int deliveryCount);
 }

@@ -40,11 +40,11 @@ Resultado observado el 2026-12-24:
 
 | Proyecto de pruebas | Casos | Cobertura de qué |
 |---|---|---|
-| `EcommerceApi.UnitTests` | 53 | Invariantes de dominio y handlers de aplicación |
-| `EcommerceApi.Architecture.Tests` | 7 | Regla de dependencias entre capas |
+| `EcommerceApi.UnitTests` | 54 | Invariantes de dominio y handlers de aplicación |
+| `EcommerceApi.Architecture.Tests` | 9 | Regla de dependencias entre capas |
 | `EcommerceApi.Infrastructure.Tests` | 13 | SQLite, outbox, rollback, consultas, dispatcher y registro |
 | `EcommerceApi.Tests` | 90 | Contrato HTTP, JWT RS256 con emisor local y clave RSA generada, scopes y roles por endpoint, BOLA, CORS, *rate limit* con `Retry-After`, límite de cuerpo con Kestrel en proceso, errores, composición, observabilidad y auditoría por identidad |
-| **Total** | **163** | Sin umbral de cobertura configurado |
+| **Total** | **166** | Sin umbral de cobertura configurado |
 
 Los recuentos cambian con el código: si actualizas la matriz, ejecuta la
 verificación y ajusta la tabla en el mismo lote.
@@ -110,7 +110,7 @@ run en CI. Ese límite se mantiene en `Parcial` y en el threat model como
 
 | Capacidad | Dónde | Cómo se comprueba | Estado |
 |---|---|---|---|
-| Arquitectura por capas con dependencias en una sola dirección | `Domain` ← `Application` ← `Infrastructure` ← host | `LayerDependencyTests` (7 casos) | Validado (CI) |
+| Arquitectura por capas con dependencias en una sola dirección | `Domain` ← `Application` ← `Infrastructure` ← host | `LayerDependencyTests` (9 casos) | Parcial (local, 2026-12-27; CI del lote pendiente) |
 | Inversión de dependencias con puertos y adaptadores | Interfaces en `Application/Abstractions`, adaptadores en `Infrastructure` | Pruebas de arquitectura y de infraestructura | Validado (CI) |
 | DDD táctico: agregados, *value objects*, invariantes y evento de dominio | `Domain/Orders`, `Domain/Products`, `Money` | `OrderTests`, `ProductTests`, `MoneyTests` | Validado (CI) |
 | CQRS ligero solo en pedidos | `Application/Orders`, [ADR-0003](adr/0003-cqrs-ligero-en-pedidos.md) | `CreateOrderHandlerTests`, `OrderQueryHandlerTests` | Validado (CI) |
@@ -181,7 +181,7 @@ Lista deliberada. Sirve para no arrastrar afirmaciones que el código no sostien
 | «Implementé microservicios con Service Bus» | «Implementé un monolito modular con outbox transaccional sobre SQLite, reintentos y *dead-letter*, y un consumidor idempotente; el adaptador de Service Bus está escrito y no desplegado» |
 | «Arquitectura en Azure» | «Desplegué la red de la plantilla Bicep y ejecuté la API en Container Apps; la capa privada —Key Vault, Private Endpoints, App Service— sigue en Diseño» |
 | «Clean Architecture» | «Arquitectura por capas con inversión de dependencias, verificada con pruebas que fallan si se rompe la dirección» |
-| «Alta cobertura de tests» | «163 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP, incluida la validación JWT RS256 con emisor local, la autorización por scopes y roles, la línea de auditoría con identidad y el límite de cuerpo con Kestrel; sin umbral de cobertura» |
+| «Alta cobertura de tests» | «166 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP, incluida la validación JWT RS256 con emisor local, la autorización por scopes y roles, la línea de auditoría con identidad y el límite de cuerpo con Kestrel; sin umbral de cobertura» |
 | «API segura» | «Validación JWT con `JwtBearer` y allowlist RS256, autorización por propietario con `404` anti-enumeración, scopes y roles por endpoint (`catalog.read`, `catalog.write`, `orders.read`, `orders.write`, `mcp.read`), CORS denegado por defecto y *rate limiting* de laboratorio» |
 
 La forma general: **verbo + artefacto + límite**. Si falta el límite, la frase

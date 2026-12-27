@@ -8,7 +8,7 @@ namespace EcommerceApi.Infrastructure.Outbox;
 /// Background dispatcher. It opens a scope per tick so repositories and the outbox
 /// store use a fresh session and connection.
 /// </summary>
-public sealed class OutboxDispatcher : BackgroundService
+public sealed partial class OutboxDispatcher : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
 
@@ -40,11 +40,11 @@ public sealed class OutboxDispatcher : BackgroundService
             }
             catch (Exception exception)
             {
-                _logger.LogError(
-                    "The outbox dispatcher failed to process a batch: {Error}. " +
-                    "The exception object is not logged because it may carry the payload.",
-                    exception.GetType().Name);
+                LogFallo(_logger, exception.GetType().Name);
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The outbox dispatcher failed to process a batch: {Error}. The exception object is not logged because it may carry the payload.")]
+    private static partial void LogFallo(ILogger logger, string error);
 }

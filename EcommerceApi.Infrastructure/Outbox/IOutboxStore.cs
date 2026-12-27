@@ -27,7 +27,7 @@ public interface IOutboxStore
     Task MarkFailedAsync(
         long id,
         int attempts,
-        string error,
+        string errorMessage,
         bool deadLetter,
         DateTime now,
         CancellationToken cancellationToken = default);

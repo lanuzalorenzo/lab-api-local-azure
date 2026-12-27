@@ -54,11 +54,7 @@ public class OrderEventsController : ControllerBase
                 title: "Not found");
         }
 
-        var heartbeatInterval = _options.HeartbeatInterval > TimeSpan.Zero
-            ? _options.HeartbeatInterval
-            : TimeSpan.FromSeconds(15);
-
         return TypedResults.ServerSentEvents(
-            OrderEventStream.CreateAsync(order, heartbeatInterval, _timeProvider, cancellationToken));
+            OrderEventFeed.CreateAsync(order, _options.HeartbeatInterval, _timeProvider, cancellationToken));
     }
 }

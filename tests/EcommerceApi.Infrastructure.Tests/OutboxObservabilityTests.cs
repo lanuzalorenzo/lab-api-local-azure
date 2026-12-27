@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Concurrent;
 using EcommerceApi.Application.Abstractions;
 using EcommerceApi.Application.Outbox;
@@ -76,7 +77,7 @@ public sealed class OutboxObservabilityTests
             record => record.Message.Contains("apartado en muerto", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(LogLevel.Error, deadLettered.Level);
         Assert.Contains("msg-muerto", deadLettered.Message, StringComparison.Ordinal);
-        Assert.Contains(OutboxPublisher.MaxAttempts.ToString(), deadLettered.Message, StringComparison.Ordinal);
+        Assert.Contains(OutboxPublisher.MaxAttempts.ToString(CultureInfo.InvariantCulture), deadLettered.Message, StringComparison.Ordinal);
         Assert.Contains("InvalidOperationException", deadLettered.Message, StringComparison.Ordinal);
         Assert.Null(deadLettered.Exception);
         Assert.Contains(
@@ -153,7 +154,7 @@ public sealed class OutboxObservabilityTests
         public Task MarkFailedAsync(
             long id,
             int attempts,
-            string error,
+            string errorMessage,
             bool deadLetter,
             DateTime now,
             CancellationToken cancellationToken = default) =>

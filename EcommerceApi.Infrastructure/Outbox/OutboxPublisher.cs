@@ -13,7 +13,7 @@ namespace EcommerceApi.Infrastructure.Outbox;
 /// the API logger, without the exception object, so it can raise an alert. Neither
 /// line receives the payload.
 /// </summary>
-public sealed class OutboxPublisher
+public sealed partial class OutboxPublisher
 {
     public const int MaxAttempts = 5;
     public const int BatchSize = 20;
@@ -73,8 +73,8 @@ public sealed class OutboxPublisher
                 _registro.Fallido(message.MessageId, exception, message.Type);
                 if (deadLetter)
                 {
-                    _logger.LogError(
-                        "Evento {Evento} apartado en muerto: {Tipo} (intento {Intento}); {Error}.",
+                    LogMuerto(
+                        _logger,
                         message.MessageId,
                         message.Type,
                         attempts,
@@ -93,4 +93,7 @@ public sealed class OutboxPublisher
 
         return published;
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Evento {Evento} apartado en muerto: {Tipo} (intento {Intento}); {Error}.")]
+    private static partial void LogMuerto(ILogger logger, string evento, string tipo, int intento, string error);
 }

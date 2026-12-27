@@ -97,8 +97,10 @@ builder.Services.AddScoped<IGetProductsHandler, GetProductsHandler>();
 builder.Services.AddScoped<IGetProductByIdHandler, GetProductByIdHandler>();
 builder.Services.AddScoped<ICreateProductHandler, CreateProductHandler>();
 
-builder.Services.Configure<OrderEventsOptions>(
-    builder.Configuration.GetSection(OrderEventsOptions.SectionName));
+builder.Services.AddOptions<OrderEventsOptions>()
+    .Bind(builder.Configuration.GetSection(OrderEventsOptions.SectionName))
+    .Validate(options => options.HeartbeatInterval > TimeSpan.Zero, "OrderEvents:HeartbeatInterval must be positive.")
+    .ValidateOnStart();
 
 builder.Services.AddScoped<ICreateOrderHandler, CreateOrderHandler>();
 builder.Services.AddScoped<IGetOrdersHandler, GetOrdersHandler>();
@@ -200,8 +202,7 @@ var azureAdOptions = app.Configuration
 
 if (!azureAdOptions.IsConfigured)
 {
-    app.Logger.LogWarning(
-        "AzureAd is using placeholder values. Configure a real tenant before validating tokens. See docs/entra-id.md.");
+    LogAzureAdConValoresDeEjemplo(app.Logger);
 }
 
 if (app.Environment.IsDevelopment())
@@ -238,3 +239,9 @@ app.Run();
 
 // Exposed so integration tests can use WebApplicationFactory<Program>.
 public partial class Program { }
+
+partial class Program
+{
+    [LoggerMessage(Level = LogLevel.Warning, Message = "AzureAd is using placeholder values. Configure a real tenant before validating tokens. See docs/entra-id.md.")]
+    private static partial void LogAzureAdConValoresDeEjemplo(ILogger logger);
+}
