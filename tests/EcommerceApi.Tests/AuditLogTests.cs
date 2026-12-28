@@ -49,7 +49,7 @@ public sealed class AuditLogTests
         var response = await client.GetAsync("/api/products?token=query-secret");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var record = Assert.Single(recorder.Records, entry => entry.Category == AuditCategory);
+        var record = await WaitForSingleAuditRecordAsync(recorder);
         Assert.Equal(LogLevel.Information, record.Level);
         var match = AuditLine.Match(record.Message);
         Assert.True(match.Success, $"Unexpected audit line: {record.Message}");
@@ -77,7 +77,7 @@ public sealed class AuditLogTests
         var response = await client.GetAsync("/api/products");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        var record = Assert.Single(recorder.Records, entry => entry.Category == AuditCategory);
+        var record = await WaitForSingleAuditRecordAsync(recorder);
         var match = AuditLine.Match(record.Message);
         Assert.True(match.Success, $"Unexpected audit line: {record.Message}");
         Assert.Equal("401", match.Groups["status"].Value);
@@ -105,7 +105,7 @@ public sealed class AuditLogTests
         var response = await client.PostAsync("/api/products", body);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        var record = Assert.Single(recorder.Records, entry => entry.Category == AuditCategory);
+        var record = await WaitForSingleAuditRecordAsync(recorder);
         var match = AuditLine.Match(record.Message);
         Assert.True(match.Success, $"Unexpected audit line: {record.Message}");
         Assert.Equal("POST", match.Groups["method"].Value);
@@ -135,7 +135,7 @@ public sealed class AuditLogTests
         var response = await client.GetAsync("/api/products");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var record = Assert.Single(recorder.Records, entry => entry.Category == AuditCategory);
+        var record = await WaitForSingleAuditRecordAsync(recorder);
         var match = AuditLine.Match(record.Message);
         Assert.True(match.Success, $"Unexpected audit line: {record.Message}");
         Assert.Equal("200", match.Groups["status"].Value);
@@ -161,7 +161,7 @@ public sealed class AuditLogTests
         var response = await client.GetAsync("/api/products");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var record = Assert.Single(recorder.Records, entry => entry.Category == AuditCategory);
+        var record = await WaitForSingleAuditRecordAsync(recorder);
         var match = AuditLine.Match(record.Message);
         Assert.True(match.Success, $"Unexpected audit line: {record.Message}");
         Assert.Equal("user_with_space", match.Groups["user"].Value);
@@ -185,7 +185,7 @@ public sealed class AuditLogTests
         var response = await client.GetAsync("/api/products");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var record = Assert.Single(recorder.Records, entry => entry.Category == AuditCategory);
+        var record = await WaitForSingleAuditRecordAsync(recorder);
         var match = AuditLine.Match(record.Message);
         Assert.True(match.Success, $"Unexpected audit line: {record.Message}");
         Assert.Equal("desconocido", match.Groups["user"].Value);
@@ -210,7 +210,7 @@ public sealed class AuditLogTests
         var response = await client.GetAsync("/api/products");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var record = Assert.Single(recorder.Records, entry => entry.Category == AuditCategory);
+        var record = await WaitForSingleAuditRecordAsync(recorder);
         var match = AuditLine.Match(record.Message);
         Assert.True(match.Success, $"Unexpected audit line: {record.Message}");
         var user = match.Groups["user"].Value;
@@ -242,7 +242,7 @@ public sealed class AuditLogTests
         var response = await client.PostAsync("/api/products", body);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var record = Assert.Single(recorder.Records, entry => entry.Category == AuditCategory);
+        var record = await WaitForSingleAuditRecordAsync(recorder);
         var match = AuditLine.Match(record.Message);
         Assert.True(match.Success, $"Unexpected audit line: {record.Message}");
         Assert.Equal("400", match.Groups["status"].Value);
@@ -269,11 +269,28 @@ public sealed class AuditLogTests
             new StringContent(body, Encoding.UTF8, "application/json"));
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
-        var record = Assert.Single(recorder.Records, entry => entry.Category == AuditCategory);
+        var record = await WaitForSingleAuditRecordAsync(recorder);
         var match = AuditLine.Match(record.Message);
         Assert.True(match.Success, $"Unexpected audit line: {record.Message}");
         Assert.Equal("413", match.Groups["status"].Value);
         Assert.Equal("user-oversized", match.Groups["user"].Value);
+    }
+
+    private static async Task<LogRecord> WaitForSingleAuditRecordAsync(RecordingLoggerProvider recorder)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (true)
+        {
+            var records = recorder.Records
+                .Where(entry => entry.Category == AuditCategory)
+                .ToArray();
+            if (records.Length == 1 || records.Length > 1 || DateTime.UtcNow >= deadline)
+            {
+                return Assert.Single(recorder.Records, entry => entry.Category == AuditCategory);
+            }
+
+            await Task.Delay(10);
+        }
     }
 
     private sealed class ThrowingCreateProductHandler : ICreateProductHandler
