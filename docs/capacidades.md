@@ -1,8 +1,8 @@
 # Capacidades y evidencia
 
-> **Estado:** Parcial (2026-12-28). Matriz normalizada a los cinco estados del workspace, con el alcance entre paréntesis cuando importa (`CI`, `local`, `documento`). Queda por comprobar la validación JWT contra un tenant real, el escaneo DAST activo y con tenant real/JWKS, el hook de secretos opt-in, el despliegue de Service Bus y la capa de pago —red privada, Key Vault y observabilidad—, que sigue en Diseño; OIDC está preparado y no validado. El paso que audita las acciones fijadas a SHA está validado en local el 2026-12-25 y en CI ([run 50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641), 2026-12-21); el formato de commits está validado en CI ([run 52127457687](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/52127457687), 2026-12-27); el baseline DAST autenticado con 9 operaciones y el límite de cuerpo en pedidos están validados en local el 2026-12-23, sin CI todavía; la línea de auditoría con identidad está validada en local el 2026-12-24, sin CI ni almacén persistente. El despliegue de la red y de la API en la capa gratuita se registra en la evidencia de la Fase 1; se retiró el 2026-11-28.
+> **Estado:** Parcial (2026-12-28). Matriz normalizada a los cinco estados del workspace, con el alcance entre paréntesis cuando importa (`CI`, `local`, `documento`). Queda por comprobar la validación JWT contra un tenant real, el escaneo DAST activo y con tenant real/JWKS, el hook de secretos opt-in, el despliegue de Service Bus y la capa de pago —red privada, Key Vault y observabilidad—, que sigue en Diseño; OIDC está preparado y no validado. El paso que audita las acciones fijadas a SHA está validado en local el 2026-12-25 y en CI ([run 50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641), 2026-12-21); el formato de commits está validado en CI ([run 52127457687](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/52127457687), 2026-12-27); el baseline DAST autenticado con 9 operaciones y el límite de cuerpo en pedidos están validados en local el 2026-12-23, sin CI todavía; la línea de auditoría con identidad está validada en local el 2026-12-24, sin CI ni almacén persistente. La cobertura de líneas con umbral del 80 % está medida en local el 2026-12-28 (93,06 % y 166 pruebas correctas), pendiente de run remoto de CI. El despliegue de la red y de la API en la capa gratuita se registra en la evidencia de la Fase 1; se retiró el 2026-11-28.
 > **Ámbito:** qué puede afirmarse sobre este repositorio, con qué se comprueba y qué queda fuera.
-> **Evidencia:** `dotnet test`, `.github/workflows/devsecops-ci.yml`, `infra/main.bicep`, `scripts/check-infra-names.py`, `scripts/check-workflow-pins.py` y `docs/`.
+> **Evidencia:** `dotnet test`, `tests/coverage/check_coverage.py`, `.github/workflows/devsecops-ci.yml`, `infra/main.bicep`, `scripts/check-infra-names.py`, `scripts/check-workflow-pins.py` y `docs/`.
 > **Relacionada con:** [Referencia de la API](api.md), [resumen de estado](../README.md#estado-de-seguridad), [capas gratuitas y de pago](plataforma-gratis-y-pago.md), [ADR](adr/README.md).
 
 Cualquier repositorio puede decir que «hace seguridad». Este documento hace la
@@ -26,7 +26,11 @@ bicep build infra/aks.bicep --outfile /tmp/aks.json
 bicep build infra/sentinel.bicep --outfile /tmp/sentinel.json
 python3 scripts/check-infra-names.py infra
 python3 scripts/check-workflow-pins.py .github/workflows
+rm -rf /tmp/cobertura && dotnet test EcommerceApi.sln -c Debug --no-restore --collect:"XPlat Code Coverage" --results-directory /tmp/cobertura
+python3 tests/coverage/check_coverage.py --reports /tmp/cobertura --threshold 80
+python3 -m unittest discover -s tests/coverage -p 'test_*.py'
 python3 tests/dast/check_contract.py
+python3 -m unittest discover -s tests/dast -p 'test_*.py'
 gitleaks detect --source . --redact --verbose --exit-code 2
 ```
 
@@ -36,7 +40,7 @@ El DAST autenticado se ejecuta aparte, con Docker y la imagen de ZAP fijada por 
 DAST_OUTPUT_DIR="$PWD/dast-artifacts" bash scripts/run-dast-authenticated.sh
 ```
 
-Resultado observado el 2026-12-24:
+Resultado observado el 2026-12-28:
 
 | Proyecto de pruebas | Casos | Cobertura de qué |
 |---|---|---|
@@ -44,7 +48,9 @@ Resultado observado el 2026-12-24:
 | `EcommerceApi.Architecture.Tests` | 9 | Regla de dependencias entre capas |
 | `EcommerceApi.Infrastructure.Tests` | 13 | SQLite, outbox, rollback, consultas, dispatcher y registro |
 | `EcommerceApi.Tests` | 90 | Contrato HTTP, JWT RS256 con emisor local y clave RSA generada, scopes y roles por endpoint, BOLA, CORS, *rate limit* con `Retry-After`, límite de cuerpo con Kestrel en proceso, errores, composición, observabilidad y auditoría por identidad |
-| **Total** | **166** | Sin umbral de cobertura configurado |
+| **Total** | **166** | Umbral del 80 % de líneas; 1314/1412 (93,06 %) en local el 2026-12-28 |
+
+La cobertura se mide en `Debug` porque `Directory.Build.props` quita los símbolos en `Release` ([ADR-0008](adr/0008-configuracion-de-compilacion-y-paquetes-centralizada.md)); no sustituye la pasada `Release` de pruebas y formato. `check_coverage.py` fusiona los informes, exige los cinco proyectos de producción, falla ante rutas de producción no reconocidas y excluye expresamente `functions/OrderProcessor`, un adaptador sin proyecto de pruebas propio cuyo caso de uso se mide en `Application` e `Infrastructure`. El gate está en el job `build-and-test` y queda promovible, pendiente de run remoto de CI.
 
 Los recuentos cambian con el código: si actualizas la matriz, ejecuta la
 verificación y ajusta la tabla en el mismo lote.
@@ -135,6 +141,7 @@ run en CI. Ese límite se mantiene en `Parcial` y en el threat model como
 |---|---|---|---|
 | Artefacto de publicación sin PDB | `Directory.Build.props` (`DebugType=none` y `DebugSymbols=false` en `Release`) | `dotnet publish` + `find -name '*.pdb'`; [evidencia](https://github.com/lanuzalorenzo/portfolio-ciberseguridad-lorenzo/blob/main/laboratorio-final/evidencias/2026-11-12-05-api-binary/README.md) | Validado (local, 2026-11-12) |
 | Suite xUnit en cuatro proyectos | `tests/` | `dotnet test EcommerceApi.sln` | Validado (CI) |
+| Cobertura de líneas con umbral del 80 % | `tests/coverage/check_coverage.py` y `.github/workflows/devsecops-ci.yml` | `dotnet test EcommerceApi.sln -c Debug --collect:"XPlat Code Coverage"` + `check_coverage.py --threshold 80`; unittest de `tests/coverage` | Parcial (local, 2026-12-28: 1314/1412 líneas, 93,06 %; gate en `build-and-test`, pendiente de run remoto de CI) |
 | Fakes propios en lugar de framework de *mocking* | `tests/EcommerceApi.UnitTests/Fakes/InMemoryFakes.cs` | Revisión de código | Validado (CI) |
 | Verificación de formato en CI | Workflow, job `build-and-test` | `dotnet format --verify-no-changes` | Validado (CI) |
 | Pipeline con 7 jobs en `devsecops-ci.yml` (build, secretos, SAST, SCA, contenedor, IaC y revisión de dependencias) y `Commit format` aparte: ocho checks obligatorios en el ruleset | `.github/workflows/devsecops-ci.yml` y `.github/workflows/commit-format.yml` | Ejecución en Actions | Validado (CI) |
@@ -170,7 +177,7 @@ Lista deliberada. Sirve para no arrastrar afirmaciones que el código no sostien
 | Azure desplegado | La red (VNet, NSG y subredes) y la API en Container Apps por CLI se desplegaron en la capa gratuita el 2026-11-26 y se retiraron el 2026-11-28; la capa de servicios se compila y escanea en CI y las plantillas opt-in de APIM, AKS/ACR y Sentinel se compilan, escanean y validan localmente, pero no se han aplicado |
 | OIDC de CI a Azure activo | Preparado y no validado: hay workflow manual y runbook, pero no hay identidad federada creada ni ejecución en Azure |
 | Alta disponibilidad, SLA o tráfico elevado | SQLite, una instancia y solo una prueba puntual de carga, no tráfico elevado |
-| Cobertura de pruebas medida | `coverlet` está disponible, pero no hay umbral ni informe en CI |
+| Cobertura de la Function `OrderProcessor` | `functions/OrderProcessor` queda fuera del umbral expresamente: es un adaptador de transporte sin proyecto de pruebas propio; su caso de uso se mide en `EcommerceApi.Application` e `EcommerceApi.Infrastructure` |
 | DAST activo y pentest de producción | El baseline ZAP autenticado se ejecuta en local con tokens RS256 sintéticos en `Testing`; no lanza escaneo activo, no valida JWKS reales ni sustituye una prueba de penetración |
 | Validación de dominio ejercitada por HTTP | `DataAnnotations` y la deduplicación del caso de uso la cubren antes; `DomainExceptionHandler` actúa como red de seguridad y no tiene prueba de integración |
 
@@ -181,7 +188,7 @@ Lista deliberada. Sirve para no arrastrar afirmaciones que el código no sostien
 | «Implementé microservicios con Service Bus» | «Implementé un monolito modular con outbox transaccional sobre SQLite, reintentos y *dead-letter*, y un consumidor idempotente; el adaptador de Service Bus está escrito y no desplegado» |
 | «Arquitectura en Azure» | «Desplegué la red de la plantilla Bicep y ejecuté la API en Container Apps; la capa privada —Key Vault, Private Endpoints, App Service— sigue en Diseño» |
 | «Clean Architecture» | «Arquitectura por capas con inversión de dependencias, verificada con pruebas que fallan si se rompe la dirección» |
-| «Alta cobertura de tests» | «166 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP, incluida la validación JWT RS256 con emisor local, la autorización por scopes y roles, la línea de auditoría con identidad y el límite de cuerpo con Kestrel; sin umbral de cobertura» |
+| «Alta cobertura de tests» | «166 pruebas en cuatro proyectos: dominio, aplicación, arquitectura, infraestructura e integración HTTP, incluida la validación JWT RS256 con emisor local, la autorización por scopes y roles, la línea de auditoría con identidad y el límite de cuerpo con Kestrel; 93,06 % de líneas (1314/1412) en local el 2026-12-28 con umbral del 80 % en CI, pendiente de run remoto» |
 | «API segura» | «Validación JWT con `JwtBearer` y allowlist RS256, autorización por propietario con `404` anti-enumeración, scopes y roles por endpoint (`catalog.read`, `catalog.write`, `orders.read`, `orders.write`, `mcp.read`), CORS denegado por defecto y *rate limiting* de laboratorio» |
 
 La forma general: **verbo + artefacto + límite**. Si falta el límite, la frase

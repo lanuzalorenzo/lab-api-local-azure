@@ -2,8 +2,21 @@ name: Emulador de Service Bus
 
 # Comprueba el camino de mensajería contra el emulador oficial, sin cuenta de Azure.
 # Workflow aparte del pipeline principal y sin estar entre los checks obligatorios:
-# se promueve cuando lleve una semana en verde. Solo corre si el PR toca la mensajería.
+# se promueve cuando lleve una semana en verde. Corre si el PR o el push a main
+# tocan la mensajería.
 on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'EcommerceApi.Infrastructure/Outbox/**'
+      - 'EcommerceApi.Application/**'
+      - 'EcommerceApi/Program.cs'
+      - 'Directory.Packages.props'
+      - 'Directory.Build.props'
+      - 'eng/servicebus-emulator/**'
+      - 'tests/EcommerceApi.Emulator.Tests/**'
+      - 'scripts/servicebus-emulator.sh'
+      - '.github/workflows/servicebus-emulator.yml'
   pull_request:
     branches: [ main ]
     paths:
@@ -78,11 +91,17 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Restaurar dependencias del proyecto de composición
+        run: dotnet restore tests/EcommerceApi.Emulator.Tests/EcommerceApi.Emulator.Tests.csproj
+
+      - name: Verificar formato del proyecto de composición
+        run: dotnet format tests/EcommerceApi.Emulator.Tests/EcommerceApi.Emulator.Tests.csproj --verify-no-changes --no-restore
+
       - name: Arrancar el emulador
         run: scripts/servicebus-emulator.sh up
 
       - name: Probar la composición del camino de mensajería
-        run: dotnet test tests/EcommerceApi.Emulator.Tests/EcommerceApi.Emulator.Tests.csproj -c Release
+        run: dotnet test tests/EcommerceApi.Emulator.Tests/EcommerceApi.Emulator.Tests.csproj -c Release --no-restore
 
       - name: Registrar los contenedores si algo falla
         if: failure()

@@ -194,7 +194,7 @@ La API valida `issuer`, `audience`, `lifetime`, firma y allowlist `RS256`: recha
 
 | Job | Herramienta | Bloqueante |
 |---|---|---|
-| Compilación, formato y pruebas | .NET 10, xUnit | Sí |
+| Compilación, formato y pruebas | .NET 10, xUnit, cobertura (umbral 80 %) y unittest Python | Sí |
 | Detección de secretos | Gitleaks (historial completo) | Sí |
 | SAST | CodeQL C# | Sí |
 | SCA | Trivy filesystem | CRITICAL/HIGH |
@@ -205,6 +205,8 @@ La API valida `issuer`, `audience`, `lifetime`, firma y allowlist `RS256`: recha
 Los resultados SARIF se publican en la pestaña **Security → Code scanning**. El octavo check obligatorio es `Commit format` (`.github/workflows/commit-format.yml`), que valida el formato en cada PR y push a `main`. La pipeline completa finalizó en verde el **2026-10-19** (run `39243360276`) con las entonces 10 pruebas de integración; la suite actual amplía esa cobertura.
 
 El job de compilación ejecuta además `scripts/check-workflow-pins.py`: toda acción de terceros debe estar fijada a un SHA completo de 40 hex; las acciones propias de `core` van por etiqueta de versión. Un hallazgo tumba el job antes de compilar. En local, la auditoría del 2026-12-21 no tuvo hallazgos y en CI pasó como paso del run [50852280641](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/50852280641) de la [PR #106](https://github.com/lanuzalorenzo/lab-api-local-azure/pull/106), con los siete checks obligatorios que existían entonces en verde (hoy el ruleset exige ocho desde la incorporación de `Commit format`). La comprobación local del 2026-12-25, con `deploy-oidc.yml` y `dast.yml` añadidos, da 33 referencias, 24 por SHA, 9 propias y 0 hallazgos.
+
+El mismo job ejecuta las pruebas unitarias de `tests/dast` y `tests/coverage` y mide la cobertura de líneas con `dotnet test EcommerceApi.sln -c Debug --collect:"XPlat Code Coverage"` y `tests/coverage/check_coverage.py --threshold 80`. Se usa `Debug` porque `Release` no lleva símbolos ([ADR-0008](docs/adr/0008-configuracion-de-compilacion-y-paquetes-centralizada.md)); la pasada `Release` sigue siendo la verificación funcional y de formato. El check falla ante rutas de producción no reconocidas y excluye expresamente `functions/OrderProcessor`, un adaptador sin proyecto de pruebas propio. En local el 2026-12-28: 166 pruebas correctas, 1314/1412 líneas (93,06 %), umbral superado y unittests en verde; el gate está en `build-and-test` y queda promovible, pendiente de run remoto de CI.
 
 Existe además `.github/workflows/dast.yml`, que restaura y compila la API y ejecuta `scripts/run-dast-authenticated.sh` con ZAP fijado por digest. Todavía no forma parte de los ocho checks obligatorios ni tiene run de CI; su ejecución local del 2026-12-23 terminó con 0 FAIL y 0 WARN en el baseline autenticado.
 
