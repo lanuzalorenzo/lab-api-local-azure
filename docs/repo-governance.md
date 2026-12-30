@@ -39,6 +39,8 @@ cada pull request y en cada push a `main` mediante `.github/workflows/commit-for
 
 Existe también `.github/workflows/dast.yml`, que ejecuta el baseline DAST autenticado con ZAP fijado por digest. No está entre los ocho checks obligatorios ni tiene aún run de CI; su ejecución local del 2026-12-23 terminó con 0 FAIL y 0 WARN.
 
+El CI incluye también el job `docs`, que ejecuta `core/actions/check-docs@v1.13` para comprobar la cabecera de marca del README y los estados canónicos de la documentación. Tampoco está entre los ocho checks obligatorios.
+
 ## 2. Flujo
 
 Todo cambio va por rama y PR. El PR necesita los ocho checks y rama actualizada.
