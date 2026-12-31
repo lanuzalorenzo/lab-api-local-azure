@@ -32,10 +32,10 @@ jobs:
         run: python3 scripts/check-workflow-pins.py .github/workflows --report "$GITHUB_STEP_SUMMARY"
 
       - name: Comprobar la versión de plataforma
-        uses: lanuzalorenzo/core/actions/check-platform@v1.12
+        uses: lanuzalorenzo/core/actions/check-platform@v1.13
 
       - name: Compilar, verificar formato y probar
-        uses: lanuzalorenzo/core/actions/dotnet@v1.12
+        uses: lanuzalorenzo/core/actions/dotnet@v1.13
         with:
           solution: EcommerceApi.sln
           dotnet-version: '10.0.x'
@@ -54,6 +54,16 @@ jobs:
           python3 tests/coverage/check_coverage.py --reports "$RUNNER_TEMP/cobertura" --threshold 80 --summary "$GITHUB_STEP_SUMMARY"
           python3 -m unittest discover -s tests/coverage -p 'test_*.py'
 
+  docs:
+    name: Cabecera y estados de la documentación
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Comprobar la documentación
+        uses: lanuzalorenzo/core/actions/check-docs@v1.13
+
   secret-scanning:
     name: Detección de secretos (historial completo)
     runs-on: ubuntu-latest
@@ -64,7 +74,7 @@ jobs:
           fetch-depth: 0
 
       - name: Escanear secretos con Gitleaks
-        uses: lanuzalorenzo/core/actions/gitleaks@v1.12
+        uses: lanuzalorenzo/core/actions/gitleaks@v1.13
 
   sast:
     name: SAST (CodeQL)
@@ -82,8 +92,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Analizar con la acción compartida
-        # Acción compartida de core, fijada a v1.12.
-        uses: lanuzalorenzo/core/actions/sast@v1.12
+        # Acción compartida de core, fijada a v1.13.
+        uses: lanuzalorenzo/core/actions/sast@v1.13
         with:
           languages: csharp
           queries: security-extended
@@ -114,8 +124,8 @@ jobs:
           dotnet build EcommerceApi.sln -c Release --no-restore
 
       - name: Escanear dependencias con la acción compartida
-        # Acción compartida de core, fijada a v1.12.
-        uses: lanuzalorenzo/core/actions/scan@v1.12
+        # Acción compartida de core, fijada a v1.13.
+        uses: lanuzalorenzo/core/actions/scan@v1.13
         with:
           scan-type: fs
           scan-ref: '.'
@@ -154,8 +164,8 @@ jobs:
           test "${container_uid}" != "0"
 
       - name: Escanear imagen con la acción compartida
-        # Acción compartida de core, fijada a v1.12.
-        uses: lanuzalorenzo/core/actions/scan@v1.12
+        # Acción compartida de core, fijada a v1.13.
+        uses: lanuzalorenzo/core/actions/scan@v1.13
         with:
           scan-type: image
           image-ref: 'ecommerce-api:${{ github.sha }}'
@@ -214,8 +224,8 @@ jobs:
           bicep build infra/sentinel.bicep --outfile infra/sentinel.json
 
       - name: Escanear infraestructura con la acción compartida
-        # Acción compartida de core, fijada a v1.12.
-        uses: lanuzalorenzo/core/actions/scan@v1.12
+        # Acción compartida de core, fijada a v1.13.
+        uses: lanuzalorenzo/core/actions/scan@v1.13
         with:
           scan-type: config
           scan-ref: infra
